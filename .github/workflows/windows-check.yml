@@ -1,6 +1,11 @@
 name: Windows release check
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Check repository launchers against latest dependencies
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -20,8 +25,13 @@ jobs:
           if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
           Expand-Archive release.zip -DestinationPath 'test folder'
           Set-Location 'test folder/FORM'
+          if ('${{ inputs.candidate }}' -eq 'true') {
+            Copy-Item ../../get-blender.cmd,../../form.cmd,../../start.py,../../studio_cli.py -Destination .
+          }
           .\get-blender.cmd
           if ($LASTEXITCODE) { throw 'Blender setup failed' }
+          $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
+          & $py -EsB -c "import sys;print(sys.version);sys.path.insert(0,'vendor');import numpy,PIL,shapely,openskp;print(numpy.__version__)"
           .\form.cmd doctor
           if ($LASTEXITCODE) { throw 'Doctor failed' }
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
