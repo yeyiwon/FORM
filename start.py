@@ -1,3 +1,4 @@
+import hashlib
 import json
 import secrets
 import shutil
@@ -8,6 +9,8 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from form_progress import Progress
 
 vendor = Path(__file__).resolve().parent / "vendor"
 if vendor.is_dir():
@@ -20,20 +23,16 @@ cache = tempfile.TemporaryDirectory()
 folder = Path(cache.name)
 
 session = {"id": ""}
+current = None
 
 
-def convert(src, dest):
+def convert(src, dest, progress=None):
+    from studio_cli import worker
+
     command = [sys.executable]
     if not getattr(sys, "frozen", False):
         command.extend(["-EsB", str(root / "start.py")])
-    subprocess.run(
-        command + ["--convert", str(src), str(dest)],
-        check=True,
-        timeout=600,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    worker(command + ["--convert", str(src), str(dest)], 600, progress, quiet=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -50,7 +49,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(n))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Scene", session["id"])
+        self.send_header("X-Scene", session.get("id", ""))
+        if metadata and metadata.get("interior_ceiling"):
+            self.send_header("X-Interior-Ceiling", "1")
+        if metadata and metadata.get("reused"):
+            self.send_header("X-Reused", "1")
         if metadata and "preserved_tiles" in metadata:
             self.send_header("X-Original-Tiles", str(metadata["preserved_tiles"]))
             self.send_header("X-AI-Changes", str(metadata["changed_pixels"]))
@@ -60,11 +63,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path != "/" + token or self.headers.get("Host") != self.server.address:
             return self.send_error(404)
+        if "X-Progress" in self.headers:
+            task = current
+            if (
+                self.headers.get("X-Local") != "1"
+                or not task
+                or not task.key
+                or task.key != self.headers["X-Progress"]
+            ):
+                return self.send_error(404)
+            data = json.dumps(task.snapshot()).encode()
+            self.headers_for(len(data), "application/json")
+            self.wfile.write(data)
+            return
         data = (root / "View.html").read_bytes()
         self.headers_for(len(data), "text/html; charset=utf-8")
         self.wfile.write(data)
 
     def do_POST(self):
+        global current
         if (
             self.path != "/" + token
             or self.headers.get("Host") != self.server.address
@@ -79,8 +96,9 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 < n <= 512 * 1024**2:
             return self.send_error(413)
         if not lock.acquire(timeout=0.5):
-            return self.send_error(409)
+            return self.send_error(423)
         try:
+            current = progress = Progress(self.headers.get("X-Job", "")[:64], n)
             if self.headers.get("X-Frame"):
                 if n > 4096 or session["id"] != self.headers["X-Frame"]:
                     return self.send_error(409)
@@ -90,11 +108,23 @@ class Handler(BaseHTTPRequestHandler):
 
                 try:
                     camera = json.loads(self.rfile.read(n))
-                    if vendor.is_dir() or camera.get("engine") == "cycles":
-                        from studio_cli import render_browser
+                    cycles = vendor.is_dir() or camera.get("engine") == "cycles"
+                    progress.render(camera, cycles)
+                    if cycles:
+                        from studio_cli import render_browser, RenderCache, gpu_slot
 
                         metadata = {}
-                        png = render_browser(folder / "source.glb", camera, metadata)
+                        if "cache" not in session:
+                            session["cache"] = RenderCache(folder)
+                        with gpu_slot():
+                            png = render_browser(
+                                folder / "source.glb",
+                                camera,
+                                metadata,
+                                progress,
+                                session["cache"],
+                            )
+                        progress("send")
                         self.headers_for(len(png), "image/png", metadata)
                         self.wfile.write(png)
                         return
@@ -103,7 +133,11 @@ class Handler(BaseHTTPRequestHandler):
                         work.mkdir(exist_ok=True)
                         bake(folder / "source.glb", work)
                         (work / "ready").touch()
+                    progress("light")
                     png = frame(folder, camera)
+                    progress("send")
+                except BlockingIOError:
+                    return self.send_error(423)
                 except Exception as err:
                     print("Render failed", type(err).__name__, flush=True)
                     return self.send_error(422)
@@ -113,26 +147,33 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory() as d:
                 src = Path(d) / "scene.skp"
                 dest = Path(d) / "scene.glb"
+                digest = hashlib.sha256()
                 with src.open("wb") as f:
                     while n:
                         b = self.rfile.read(min(n, 1048576))
                         if not b:
                             return
+                        digest.update(b)
                         f.write(b)
                         n -= len(b)
                 if src.stat().st_size < 32:
                     return self.send_error(422)
-                try:
-                    convert(src, dest)
-                except subprocess.SubprocessError:
-                    return self.send_error(422)
-                dest.replace(folder / "source.glb")
+                if session.get("digest") != digest.digest():
+                    try:
+                        convert(src, dest, progress)
+                    except subprocess.SubprocessError:
+                        return self.send_error(422)
+                    for name in ("work", "baked", "plate"):
+                        if (folder / name).is_dir():
+                            shutil.rmtree(folder / name)
+                    dest.replace(folder / "source.glb")
+                    session.pop("cache", None)
+                    session.update(digest=digest.digest())
+                else:
+                    progress("reuse")
                 dest = folder / "source.glb"
-
                 session.update(id=secrets.token_hex(16))
-                if (folder / "work").exists():
-                    shutil.rmtree(folder / "work")
-
+                progress("send")
                 self.headers_for(dest.stat().st_size, "model/gltf-binary")
                 with dest.open("rb") as f:
                     shutil.copyfileobj(f, self.wfile)
@@ -142,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             print("파일 처리 오류 · 임시 공간 및 권한을 확인하세요.")
             self.send_error(500)
         finally:
+            current = None
             lock.release()
 
 

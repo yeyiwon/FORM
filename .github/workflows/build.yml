@@ -28,6 +28,8 @@ jobs:
           python -m pip install --only-binary=:all: -r build-requirements.txt
           npm ci --ignore-scripts --no-audit --no-fund
           python tests/uv.py
+          python tests/visibility.py
+          python tests/progress.py
       - name: Windows x64
         if: runner.os == 'Windows'
         shell: cmd
@@ -46,7 +48,8 @@ jobs:
         with:
           python-version: '3.13'
       - name: Prepare Studio dependencies
-        run: python -m pip install --target vendor-build --only-binary=:all: --no-deps openskp==1.10.0 shapely==2.1.2 mapbox-earcut==2.1.0 defusedxml==0.7.1 Pillow==12.3.0 trimesh==4.8.3
+        run: |
+          python -m pip install --target vendor-build --only-binary=:all: --no-deps openskp==1.10.0 shapely==2.1.2 mapbox-earcut==2.1.0 defusedxml==0.7.1 Pillow==12.3.0 trimesh==4.8.3
       - name: Build and verify Studio CLI and SketchUp extension
         shell: bash
         run: |

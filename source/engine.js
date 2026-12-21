@@ -157,6 +157,61 @@ function init() {
   }
 }
 
+function duration(seconds) {
+  const n = Math.max(0, Math.round(seconds))
+  return n < 60 ? n + '초' : Math.floor(n / 60) + '분 ' + (n % 60) + '초'
+}
+
+function track(initial, remote = true) {
+  const id = crypto.getRandomValues(new Uint32Array(4)).join('-')
+  const started = performance.now()
+  let active = true, timer, local = false
+  const elapsed = () => duration((performance.now() - started) / 1000)
+  function update(label, percent, eta) {
+    $('phase').textContent = label
+    $('meter').value = percent
+    $('percent').textContent = '예상 ' + percent + '%'
+    $('estimate').textContent = eta == null ? '남은 시간 계산 중' : '약 ' + duration(eta) + ' 남음'
+    $('elapsed').textContent = elapsed() + ' 경과'
+  }
+  async function poll() {
+    if (!active || local) return
+    try {
+      const res = await fetch(location.href, {
+        headers: { 'X-Local': '1', 'X-Progress': id },
+        cache: 'no-store', signal: AbortSignal.timeout(3000),
+      })
+      if (res.ok) {
+        const state = await res.json()
+        if (active && !local) update(state.label, state.percent, state.eta)
+      }
+    } catch {
+      // A slow status request should never interrupt the actual render.
+      if (active && !local) $('estimate').textContent = '진행 상태 확인 중'
+    }
+    if (active && !local) {
+      $('elapsed').textContent = elapsed() + ' 경과'
+      timer = setTimeout(poll, 900)
+    }
+  }
+  $('task').hidden = false
+  update(initial, 0, null)
+  if (remote) timer = setTimeout(poll, 450)
+  return {
+    id, elapsed,
+    finish(label) {
+      local = true
+      clearTimeout(timer)
+      update(label, 99, 1)
+    },
+    stop() {
+      active = false
+      clearTimeout(timer)
+      $('task').hidden = true
+    },
+  }
+}
+
 async function load(f) {
   if (!f || busy) return
   if (f.size > 512 * 1024 ** 2) return say('512MB 이하 파일을 선택하세요')
@@ -165,14 +220,7 @@ async function load(f) {
   keys.clear()
   $('open').disabled = $('pick').disabled = $('render').disabled = true
   clearDownload()
-  let started = Date.now(),
-    clock = setInterval(
-      () =>
-        say(
-          '모델 준비 중 · ' + Math.floor((Date.now() - started) / 1000) + '초',
-        ),
-      1000,
-    )
+  const task = track('모델 열기', /\.skp$/i.test(f.name))
   try {
     $('save').disabled = true
     $('bar').hidden = true
@@ -199,7 +247,7 @@ async function load(f) {
         throw Error('SKP는 압축을 풀고 FORM 실행로 열어 주세요')
 
       say('내 컴퓨터에서 3D 변환 중 · ' + f.name)
-      const headers = { 'X-Local': '1' }
+      const headers = { 'X-Local': '1', 'X-Job': task.id }
       let res = await fetch(location.href, {
         method: 'POST',
         headers,
@@ -208,7 +256,7 @@ async function load(f) {
       })
       if (!res.ok)
         throw Error(
-          res.status === 413
+          res.status === 423 ? '다른 FORM 작업이 진행 중입니다' : res.status === 413
             ? '512MB 이하 파일을 선택하세요'
             : '변환 실패 · SketchUp 버전과 실행 창을 확인하세요',
         )
@@ -216,6 +264,7 @@ async function load(f) {
       data = await res.arrayBuffer()
     } else if (/\.glb$/i.test(f.name)) data = await f.arrayBuffer()
     else throw Error('SKP 또는 GLB 파일을 선택하세요')
+    task.finish('화면 구성 중')
     say('3D 모델 준비 중…')
     if (!r) init()
     let loader = new GLTFLoader(
@@ -279,12 +328,12 @@ async function load(f) {
       name +
         ' · ' +
         r.info.render.triangles.toLocaleString() +
-        '개 삼각형 렌더 제출',
+        '개 삼각형 · 열기 완료 (' + task.elapsed() + ')',
     )
   } catch (e) {
     say(e.message)
   } finally {
-    clearInterval(clock)
+    task.stop()
     busy = false
     $('open').disabled = $('pick').disabled = false
   }
@@ -383,28 +432,22 @@ $('render').onclick = async () => {
   for (const id of ['lockPose', 'open', 'quality', 'render','light','ai','styleText'])
     $(id).disabled = true
   busy = true
-  const start = Date.now()
-  const tick = () =>
-    say(
-      (photoAI ? '내 컴퓨터에서 물리 렌더와 AI 처리 중 · ' : '내 컴퓨터에서 광선 추적 중 · ') +
-        Math.floor((Date.now() - start) / 1000) +
-        '초',
-    )
-  tick()
-  const timer = setInterval(tick, 1000)
+  const task = track('렌더 준비')
+  say('이 창을 열어 두세요. 완료되면 ZIP 파일이 저장됩니다.')
   try {
     const res = await fetch(location.href, {
       method: 'POST',
-      headers: { 'X-Local': '1', 'X-Frame': sceneId },
+      headers: { 'X-Local': '1', 'X-Frame': sceneId, 'X-Job': task.id },
       body: JSON.stringify({...camera,ai,photoAI,prompt}),
       signal: AbortSignal.timeout(photoAI ? 39000000 : 1900000),
     })
     if (!res.ok)
       throw Error(
-        res.status === 409
+        res.status === 423 ? '다른 FORM 작업이 진행 중입니다. 완료 후 다시 시도하세요.' : res.status === 409
           ? '모델을 다시 열어 주세요'
           : ai ? 'Blender 5.2와 로컬 AI 환경을 확인하거나 로컬 AI를 끄고 다시 시도하세요.' : '렌더 실패 · Blender 5.2 설치, 모델 크기와 재질을 확인하세요',
       )
+    task.finish('ZIP 저장 준비')
     const zip = pack(await res.arrayBuffer(), camera,prompt)
     clearDownload()
     const a = $('again')
@@ -412,15 +455,17 @@ $('render').onclick = async () => {
     a.hidden = false
     a.click()
     const preserved = Number(res.headers.get('X-Original-Tiles'))
+    const ceiling = res.headers.get('X-Interior-Ceiling') ? '실내 천장 적용 · ' : ''
+    const summary = ceiling + (res.headers.get('X-Reused') ? '직전 결과 재사용' : '렌더 완료') + ' · ' + task.elapsed() + ' · '
     if (res.headers.get('X-AI-Changes') === '0')
-      say('AI 변경 없이 원본 물리 렌더를 ZIP으로 저장했습니다')
+      say(summary + 'AI 변경 없이 원본 물리 렌더를 ZIP으로 저장했습니다')
     else if (preserved)
-      say('저장 완료 · AI 결과가 단색인 ' + preserved + '개 구역은 원본 렌더를 유지했습니다')
-    else say('완료 · ZIP에서 render.png와 prompt.txt를 확인하세요')
+      say(summary + 'AI 결과가 단색인 ' + preserved + '개 구역은 원본 렌더를 유지했습니다')
+    else say(summary + 'ZIP에서 render.png와 prompt.txt를 확인하세요')
   } catch (err) {
     say(err.message)
   } finally {
-    clearInterval(timer)
+    task.stop()
     busy = false
     for (const id of ['lockPose', 'open', 'quality', 'render','light','ai','styleText'])
       $(id).disabled = false

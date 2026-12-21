@@ -10,6 +10,7 @@ jobs:
     env:
       OMP_WAIT_POLICY: PASSIVE
       KMP_BLOCKTIME: "0"
+      FORM_LOW_MEMORY: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -19,9 +20,15 @@ jobs:
         run: |
           Get-PSDrive C
           Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
-          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Windows-x64.zip" -o FORM-Windows-x64.zip
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.5/FORM-Windows-x64.zip" -o FORM-Windows-x64.zip
           if ($LASTEXITCODE) { throw 'Download failed' }
           ./windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORM-Setup
+          path: FORM-Setup.exe
+          if-no-files-found: error
+          retention-days: 5
       - name: First launch, offline AI, viewer and repeat launch
         shell: pwsh
         run: |
@@ -44,15 +51,9 @@ jobs:
         shell: pwsh
         run: |
           $test = (Resolve-Path tests/smoke.py).Path
-          Set-Location "$env:LOCALAPPDATA/FORM/Studio-0.4.3/FORM"
+          Set-Location "$env:LOCALAPPDATA/FORM/Studio-0.4.5/FORM"
           $env:FORM_BLENDER="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\blender.exe"
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
           $env:FORM_TEST_PHOTO='1'
           & $py -EsB -X utf8 -c "import sys,runpy;sys.path.insert(0,'vendor');p=sys.argv[1];sys.argv=[p,sys.executable,'-EsB','-X','utf8','start.py'];runpy.run_path(p,run_name='__main__')" $test
           if ($LASTEXITCODE) { throw 'Photo render failed' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FORM-Setup
-          path: FORM-Setup.exe
-          if-no-files-found: error
-          retention-days: 5

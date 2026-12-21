@@ -1,6 +1,7 @@
 """Shared command line and browser runner for FORM Studio."""
 
 import argparse
+from contextlib import contextmanager
 import io
 import json
 import os
@@ -13,6 +14,45 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
+
+
+def worker(command, timeout, progress=None, env=None, quiet=False):
+    """Stream only structured milestones. Keep subprocess timeouts on both OSes."""
+    common = dict(stdin=subprocess.DEVNULL, env=env)
+    if progress is None:
+        output = subprocess.DEVNULL if quiet else None
+        subprocess.run(
+            command, timeout=timeout, check=True, stdout=output, stderr=output, **common
+        )
+        return
+
+    import threading
+
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **common
+    ) as process:
+
+        def drain():
+            for line in process.stdout:
+                # tqdm uses CR-only progress lines on stderr.
+                _, marker, event = line.partition(b"FORM_STAGE ")
+                if marker:
+                    progress(event.decode("ascii", "ignore").strip())
+                elif b"| Fra:" in line and b"Sample " in line:
+                    progress("samples " + line.decode("ascii", "ignore").strip())
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        try:
+            result = process.wait(timeout)
+        except BaseException:
+            process.kill()
+            process.wait()
+            raise
+        finally:
+            reader.join(timeout=2)
+        if result:
+            raise subprocess.CalledProcessError(result, command)
 
 
 def blender():
@@ -89,6 +129,15 @@ def validate(camera, high_res=False):
 
 def finish(job, reference=None, photo_ai=False):
     report = json.loads((job / "report.json").read_text())
+    # Photo AI needs the original, lossless Cycles plate. Only the legacy
+    # compositor modifies it here.
+    if photo_ai and not reference:
+        if (job / "ink.png").exists():
+            with Image.open(job / "ink.png") as ink:
+                report["print_pixels"] = int(
+                    np.count_nonzero(np.asarray(ink.getchannel("A")))
+                )
+        return (job / "render.png").read_bytes(), report
     photo = Image.open(job / "render.png").convert("RGB")
     mask = None
     if (job / "ink.png").exists():
@@ -119,7 +168,7 @@ def finish(job, reference=None, photo_ai=False):
     return buf.getvalue(), report
 
 
-def run(job, camera, reference=None, photo_ai=False):
+def run(job, camera, reference=None, photo_ai=False, progress=None):
     validate(camera, photo_ai)
     for name in ("render.png", "ink.png", "report.json"):
         if (job / name).exists():
@@ -139,52 +188,152 @@ def run(job, camera, reference=None, photo_ai=False):
     ]
     if photo_ai:
         command.append("--studio-photo")
-    subprocess.run(
-        command,
-        stdin=subprocess.DEVNULL,
-        check=True,
-        timeout=14400 if photo_ai else 1800,
-    )
-    if photo_ai:
-        subprocess.run(
-            command + ["--source-passes"],
-            stdin=subprocess.DEVNULL,
-            check=True,
-            timeout=1800,
-        )
+    from mesh import under_ceiling
+
+    if under_ceiling(job, camera):
+        command.append("--interior-ceiling")
+    if photo_ai and (job / "surface.png").is_file():
+        command.append("--reuse-masks")
+    if progress:
+        command[2:2] = ["--log", "render", "--log-level", "info"]
+        progress("setup")
+    worker(command, 14400 if photo_ai else 1800, progress)
     return finish(job, reference, photo_ai)
 
 
-def render_browser(glb, camera, metadata=None):
+@contextmanager
+def gpu_slot():
+    """Shared by FORM browser and CLI processes for this user. Never queue a duplicate."""
+    home = Path.home() / ".form-local"
+    home.mkdir(exist_ok=True)
+    with (home / "render.lock").open("a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise BlockingIOError("FORM 렌더가 이미 실행 중입니다.") from exc
+        yield
+
+
+class RenderCache:
+    """Bounded to one model and one photograph, inside the server's private temp dir."""
+
+    def __init__(self, directory):
+        self.directory = directory
+        self.baked = directory / "baked"
+        self.plate = directory / "plate"
+        self.plate_key = self.result_key = None
+        self.result = None
+
+    def prepare(self, glb, job):
+        from mesh import bake
+
+        if not self.baked.exists():
+            with tempfile.TemporaryDirectory(dir=self.directory) as tmp:
+                bake(glb, Path(tmp), studio=True)
+                Path(tmp).rename(self.baked)
+        for src in self.baked.iterdir():
+            try:
+                os.link(src, job / src.name)
+            except OSError:
+                shutil.copyfile(src, job / src.name)
+
+    def reuse_masks(self, job, key):
+        # Projection, sampling and device must match. The passes are unlit,
+        # so changing only the light preset or exposure cannot affect them.
+        if self.plate_key is None:
+            return
+        def projection(k):
+            camera, ai, photo = json.loads(k)
+            for name in ("day", "lamps", "ev"):
+                camera.pop(name, None)
+            return camera, ai, photo
+        if projection(key) != projection(self.plate_key):
+            return
+        for name in ("ink.png", "surface.png"):
+            src = self.plate / name
+            if src.exists():
+                shutil.copyfile(src, job / name)
+
+    def remember_plate(self, job, key):
+        self.plate_key = None
+        if self.plate.is_dir():
+            shutil.rmtree(self.plate)
+        self.plate.mkdir()
+        for name in ("render.png", "ink.png", "surface.png", "report.json"):
+            if (job / name).exists():
+                (job / name).rename(self.plate / name)
+        self.plate_key = key
+
+
+def render_browser(glb, camera, metadata=None, progress=None, cache=None):
     from mesh import bake
+    from types import SimpleNamespace
 
-    with tempfile.TemporaryDirectory() as d:
+    camera = camera.copy()
+    ai = camera.pop("ai", False) is True
+    prompt = camera.pop("prompt", "")
+    photo = camera.pop("photoAI", False) is True
+    if photo and not ai:
+        raise ValueError("Photo mode requires local AI")
+    validate(camera, photo)
+    key = json.dumps([camera, ai, photo], sort_keys=True, allow_nan=False)
+    result_key = (key, prompt)
+    if cache and result_key == cache.result_key:
+        png, report = cache.result
+        if metadata is not None:
+            metadata.update(report, reused=True)
+        if progress:
+            progress("reuse")
+        return png
+    if ai:
+        ai_runtime()
+    with tempfile.TemporaryDirectory(dir=cache.directory if cache else None) as d:
         job = Path(d)
-        bake(glb, job, studio=True)
-        from types import SimpleNamespace
-
-        ai = camera.pop("ai", False)
-        prompt = camera.pop("prompt", "")
-        photo = camera.pop("photoAI", False) is True
+        if cache:
+            cache.prepare(glb, job)
+        else:
+            bake(glb, job, studio=True)
+        if photo and cache and cache.plate_key == key:
+            for src in cache.plate.iterdir():
+                shutil.copyfile(src, job / src.name)
+            png, report = finish(job, photo_ai=True)
+        else:
+            if cache and photo:
+                cache.reuse_masks(job, key)
+            png, report = run(job, camera, photo_ai=photo, progress=progress)
         if photo:
-            if ai is not True:
-                raise ValueError("Photo mode requires local AI")
-            ai_runtime()
-        png, report = run(job, camera, photo_ai=photo)
-        if photo:
-            output = photo_finish(job, png, report, prompt)
-            if metadata is not None:
-                metadata.update(report)
-            return output
-        if ai is True:
-            return polish(
+            png = photo_finish(job, png, report, prompt, progress)
+            if cache and cache.plate_key != key:
+                try:
+                    cache.remember_plate(job, key)
+                except OSError:
+                    # A cache write failure must not discard a completed PNG.
+                    cache.plate_key = None
+        elif ai:
+            if progress:
+                progress("model")
+            png = polish(
                 job,
                 png,
                 report,
                 SimpleNamespace(
                     ai=True, prompt=prompt, protect=None, lock_detail=False
                 ),
+                progress,
             )
+        if cache:
+            cache.result = (png, report)
+            cache.result_key = result_key
+        if metadata is not None:
+            metadata.update(report)
         return png
 
 
@@ -250,7 +399,7 @@ def main(convert):
     ):
         parser.error("Expected SKP up to 512 MiB")
     blender()
-    with tempfile.TemporaryDirectory() as d:
+    with gpu_slot(), tempfile.TemporaryDirectory() as d:
         job = Path(d)
         glb = job / "scene.glb"
         print("Converting SKP...", flush=True)
@@ -319,30 +468,38 @@ def ai_runtime():
     return home, exe, env
 
 
-def photo_finish(job, png, report, prompt):
+def photo_finish(job, png, report, prompt, progress=None):
     home, exe, env = ai_runtime()
     (job / "base.png").write_bytes(png)
     (job / "style.txt").write_text(prompt, encoding="utf-8")
     for phase in ("infer", "compose"):
-        subprocess.run(
-            [exe, "-EsB", ROOT / "photo_worker.py", home, phase, job],
-            env=env,
-            stdin=subprocess.DEVNULL,
-            check=True,
-            timeout=10800,
-        )
+        if progress:
+            progress("model" if phase == "infer" else "compose")
+        command = [exe, "-EsB", ROOT / "photo_worker.py", home, phase, job]
+        try:
+            worker(command, 10800, progress, env=env)
+        except subprocess.CalledProcessError:
+            # Retry once in a fresh process, with the old precision, only if
+            # this job really selected the accelerated Metal inference path.
+            marker = job / "mps-half"
+            if phase != "infer" or not marker.exists():
+                raise
+            marker.unlink()
+            if progress:
+                progress("model")
+            worker(command, 10800, progress, env=dict(env, FORM_MPS_FP32="1"))
     report.update(json.loads((job / "photo.json").read_text()))
     return (job / "detail.png").read_bytes()
 
 
-def polish(job, png, report, opts):
+def polish(job, png, report, opts, progress=None):
     original = Image.open(io.BytesIO(png)).convert("RGB")
     result = original
     if opts.ai:
         home, exe, env = ai_runtime()
         (job / "source.png").write_bytes(png)
         (job / "style.txt").write_text(opts.prompt, encoding="utf-8")
-        subprocess.run(
+        worker(
             [
                 str(exe),
                 "-EsB",
@@ -353,8 +510,7 @@ def polish(job, png, report, opts):
                 str(job / "style.txt"),
             ],
             env=env,
-            stdin=subprocess.DEVNULL,
-            check=True,
+            progress=progress,
             timeout=1800,
         )
         result = Image.open(job / "detail.png").convert("RGB")

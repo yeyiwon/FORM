@@ -27,7 +27,10 @@ scene = Obj(
         children=[],
     ),
 )
-reader = Obj(SkpFile=Obj(open=lambda path: Obj(build_instanced_scene=lambda: scene)))
+reader = Obj(
+    _core=Obj(full_parse=lambda path: {"defs_dict": {}, "layer_id_to_name": {}}),
+    instanced_scene=Obj(build_instanced_scene=lambda data, **kwargs: scene),
+)
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "out.glb"
     with (

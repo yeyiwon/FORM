@@ -1,6 +1,7 @@
 #!/bin/bash
 # macos/build.sh macOS-CLI-ZIP fresh-output-directory
 set -euo pipefail
+npm run build
 zip=$1
 out=$2
 [[ ! -e "$out" ]] || { echo "Choose a new output directory." >&2; exit 1; }
@@ -16,10 +17,10 @@ iconutil -c icns "$out/FORM.iconset" -o "$res/FORM.icns"
 cp macos/Info.plist "$app/Contents/"
 /usr/bin/ditto -x -k "$zip" "$out/CLI"
 mkdir -p "$res/Studio"
-for name in vendor surfaces View.html Three-LICENSE.txt fflate-LICENSE.txt; do
+for name in vendor surfaces Three-LICENSE.txt fflate-LICENSE.txt; do
     ditto "$out/CLI/FORM/$name" "$res/Studio/$name"
 done
-cp start.py convert.py mesh.py render.py studio.py studio_cli.py photo_worker.py ai_worker.py ai_check.py setup_ai.py ai-files.json macos/blender.sh "$res/Studio/"
+cp View.html form_memory.py form_progress.py start.py convert.py mesh.py render.py studio.py studio_cli.py photo_worker.py ai_worker.py ai_check.py setup_ai.py ai-files.json macos/blender.sh "$res/Studio/"
 plutil -lint "$app/Contents/Info.plist"
 codesign --sign - --identifier com.yeyiwon.form.studio "$app"
 codesign --verify --strict --deep --verbose=1 "$app"

@@ -53,3 +53,31 @@ if __name__ == "__main__":
     check(False)
     check(True)
     print("PASS flat tile retention and reporting")
+
+
+def check_memory():
+    import form_memory
+    from photo_worker import layout
+
+    for ram, compact in [(16, True), (48, False)]:
+        with patch("form_memory.physical_bytes",return_value=ram * 1024**3), patch.dict(
+            "os.environ", FORM_LOW_MEMORY="0"
+        ):
+            assert form_memory.low_memory() is compact
+            for size in ((3840, 2560), (2560, 3840), (7680, 4320), (192, 128), (840, 840)):
+                (w, h), boxes = layout(size)
+                used = np.zeros((h, w), dtype=bool)
+                for x, y, r, b in boxes:
+                    assert not any(a % 8 for a in (x, y, r, b))
+                    assert 0 <= x < r <= w and 0 <= y < b <= h
+                    assert max(b-y, r-x) <= (832 if compact else 1184)
+                    used[y:b,x:r] = True
+                assert used.all()
+                if size == (3840, 2560):
+                    assert (w,h)==(2160,1440)
+                    assert len(boxes)==(6 if compact else 4)
+    print("PASS 16GB / 48GB photo coverage, 4K, 8K, portrait and small images")
+
+
+if __name__ == "__main__":
+    check_memory()

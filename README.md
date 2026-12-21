@@ -1,12 +1,28 @@
-# FORM Studio · 0.4.3 alpha
+# FORM Studio · 0.4.5 alpha
 
 **[Windows 10·11 x64용 FORM-Setup.exe 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup.exe)**　·　[Apple Silicon Mac 시험판 안내](#mac-start)　·　[릴리스와 SHA-256](https://github.com/yeyiwon/FORM/releases/latest)
 
 자기 SketchUp 파일을 열고 3D 공간에서 구도를 정한 뒤 내 컴퓨터에서 AI로 렌더합니다. API 키가 필요 없습니다.
 
+**[Apple Silicon Mac용 앱 한 파일 받기](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup-macOS-arm64.zip)**
+
+Windows에서는 EXE를, Mac에서는 ZIP을 풀고 FORM.app을 더블클릭하세요. 첫 실행에는 인터넷과 여유 공간 25 GiB 이상을 권장합니다. 약 7.3 GB의 모델과 실행 환경을 자동으로 받습니다. 아래의 모델 사용 조건과 서명 안내를 먼저 확인하세요.
+
+### 메모리가 16GB라면
+
+설정할 필요 없이 4K 로컬 AI로 시작합니다. 메모리에 맞춰 한 번에 처리할 영역을 최대 832 × 832픽셀로 나눕니다. 4K 출력 크기와 샘플 수는 유지합니다. Windows에서는 사용 가능한 CUDA가 있으면 NVIDIA GPU를 사용하고, 그 외에는 AI를 CPU에서 실행합니다. 8 GiB 미만의 NVIDIA GPU에서는 모델을 부분별로 옮깁니다. CPU만 쓰면 시간이 많이 걸릴 수 있습니다. 다른 대형 프로그램을 닫고 4K부터 사용하세요. 16GB에서 대형 SKP와 8K의 실행은 보장하지 않습니다.
+
+### 0.4.5에서 바뀐 동작
+
+- 뷰어는 꺼 둔 태그와 직접 숨긴 객체·면을 제외합니다. 실내 사진에서는 예외적으로 꺼 둔 천장 태그(예: ‘11 천장 및 조명’, ‘Ceiling’)에 속한 그룹·컴포넌트의 수평면 바로 아래에 카메라가 있을 때 해당 천장 조립체를 사용합니다. 별도의 천장을 만들지 않습니다. 직접 숨긴 객체, 다른 꺼진 태그, 꺼진 태그에 개별 지정된 면은 복원하지 않습니다. 표시한 천장과 단차는 유지합니다. 저장된 장면마다 다른 표시 설정이나 단면 절단은 재현하지 않습니다.
+- 브라우저 하단에서 현재 단계, 예상 진행률, 경과 시간과 남은 시간을 확인합니다. 첫 예상은 장치와 모델에 따라 다를 수 있습니다. 물리 렌더의 샘플과 AI 단계가 진행되면 측정값을 반영합니다. 예상 범위를 벗어나면 다시 계산합니다.
+- 앱을 켜 둔 동안 동일한 SKP를 다시 열면 변환 결과를 재사용합니다. 마지막 4K·8K 구도에서 프롬프트만 바꾸면 물리 렌더와 보호 마스크를 재사용하고 AI만 실행합니다. 같은 사진에서 조명만 바꾸면 인쇄물·재질·깊이 마스크를 재사용합니다. 직전 요청과 모든 설정이 같으면 저장된 PNG를 반환합니다. 다른 SKP로 교체하거나 앱을 정상 종료하면 이 캐시는 사라집니다.
+- 16GB 또는 대용량 메모리 Mac에서는 사진 모드의 SDXL과 ControlNet을 모델에 저장된 FP16 정밀도로 실행합니다. 오류가 나면 기존 FP32 방식으로 한 번 재시도합니다. 처음부터 FP32를 쓰려면 환경 변수 `FORM_MPS_FP32=1`을 지정하세요.
+- 같은 사용자의 수정본에서 다른 렌더가 진행 중이면 새 요청을 시작하지 않습니다. 구버전과 함께 실행할 때는 이 잠금이 적용되지 않습니다.
+
 <a id="mac-start"></a>
 
-## [Mac용 FORM.app 다운로드 · Apple Silicon](https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Setup-macOS-arm64.zip)
+## [Mac용 FORM.app 다운로드 · Apple Silicon](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup-macOS-arm64.zip)
 
 **macOS 14 이상 · M 시리즈 전용 · 배포 서명 전 시험판**
 

@@ -75,9 +75,13 @@ def bake(path, out, studio=False):
                     stream.write(struct.pack("<III", i, im.width, im.height))
                     stream.write(im.convert("RGB").tobytes())
 
+    detached = []
+
     def visit(i, t, f):
         n = scene["nodes"][i]
         t = np.einsum("ij,kj->ik", t, np.asarray(n["matrix"]).reshape(4, 4))
+        if studio:
+            detached.extend((j, t) for j in n.get("extras", {}).get("formCeiling", []))
         for child in n.get("children", []):
             visit(child, t, f)
         if "mesh" not in n:
@@ -124,3 +128,33 @@ def bake(path, out, studio=False):
         visit(0, np.eye(4), f)
     if not (out / "tri2").stat().st_size:
         raise ValueError("empty")
+
+    if detached:
+        with (out / "ceiling.tri").open("xb") as f:
+            for j, transform in detached:
+                visit(j, transform, f)
+
+
+def under_ceiling(job, camera):
+    """Check the actual footprint above the eye, in Cycles coordinates."""
+    path = job / "ceiling.tri"
+    if not path.exists() or not path.stat().st_size:
+        return False
+    x, height, z = camera["eye"]
+    rows = np.memmap(path, "<f4", "r").reshape(-1, 16)
+    for i in range(0, len(rows), 65536):
+        pts = rows[i:i + 65536, :9].reshape(-1, 3, 3)
+        h = pts[:, :, 2]
+        flat = pts[(h.min(axis=1) > height + 0.02) & (np.ptp(h, axis=1) < 0.001)]
+        a, b, c = (flat[:, :, :2] - np.array([x, -z])).transpose(1, 0, 2)
+
+        def cross(u, v):
+            return u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+
+        ab, bc, ca = cross(a, b), cross(b, c), cross(c, a)
+        inside = ((ab >= -1e-7) & (bc >= -1e-7) & (ca >= -1e-7)) | (
+            (ab <= 1e-7) & (bc <= 1e-7) & (ca <= 1e-7)
+        )
+        if np.any(inside & (np.abs(ab + bc + ca) > 1e-3)):
+            return True
+    return False

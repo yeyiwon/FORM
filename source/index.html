@@ -94,6 +94,24 @@
     nav {
       border-top: 1px solid #ddd;
     }
+    #task {
+      background: #fff;
+      border-top: 1px solid #deded8;
+      padding: 12px 2vw;
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px 18px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    #phase, #percent { font-weight: 600; }
+    #percent { margin-right: 8px; color: #116b59; }
+    #elapsed { color: #696962; }
+    #meter { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: #116b59; }
+    @media(max-width: 600px) {
+      #task { grid-template-columns: 1fr auto; }
+      #task > div { grid-column: 1 / -1; }
+    }
     [hidden] {
       display: none !important;
     }
@@ -165,6 +183,11 @@
       <option value="">저장한 시점</option>
     </select>
   </nav>
+  <section id="task" hidden aria-label="작업 진행 상태">
+    <div><span id="percent"></span><span id="phase" role="status"></span></div>
+    <span id="elapsed"></span><span id="estimate"></span>
+    <progress id="meter" value="0" max="100" aria-label="예상 진행률"></progress>
+  </section>
   <footer>
     <span id="status" role="status">SKP를 선택하세요</span
     ><span

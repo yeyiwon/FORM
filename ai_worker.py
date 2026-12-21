@@ -2,6 +2,8 @@ import os
 import sys, struct
 from pathlib import Path
 
+from form_memory import low_memory
+
 HOME = Path(sys.argv[1])
 """Constrain diffusion to material response, preserving source contours."""
 
@@ -67,7 +69,7 @@ def dimensions(raw):
     return (w, h), tuple(max(64, round(s * scale / 8) * 8) for s in (w, h))
 
 
-def load_pipeline():
+def load_pipeline(*, native_attention=False, half_marker=None):
     mode = "auto"
     import torch
     from diffusers import ControlNetModel, StableDiffusionXLControlNetImg2ImgPipeline
@@ -82,6 +84,20 @@ def load_pipeline():
     if device == "cpu":
         torch.set_num_threads(min(9, os.cpu_count() or 4))
     print("Loading AI on " + device, flush=True)
+    compact = low_memory()
+    if compact:
+        print("FORM low memory mode (832px photo tiles)", flush=True)
+    native_mps = (
+        device == "mps" and native_attention
+        and getattr(torch.mps, "recommended_max_memory", lambda: 0)() >= 30 * 1024**3
+    )
+    # SDXL already ships fp16 weights. Keep the VAE's automatic upcast.
+    half_mps = (
+        device == "mps" and (native_mps or compact)
+        and os.environ.get("FORM_MPS_FP32") != "1"
+    )
+    if half_mps and half_marker is not None:
+        half_marker.touch()
     opts = dict(
         local_files_only=True,
         use_safetensors=True,
@@ -90,7 +106,7 @@ def load_pipeline():
             torch.bfloat16
             if os.name == "nt" and device == "cpu"
             else torch.float32
-            if device != "cuda"
+            if device != "cuda" and not half_mps
             else torch.float16
         ),
     )
@@ -108,11 +124,20 @@ def load_pipeline():
     if device != "mps":
         pipe.enable_vae_tiling()
     if device == "cuda":
-        pipe.enable_model_cpu_offload()
+        if torch.cuda.get_device_properties(0).total_memory < 8 * 1024**3:
+            # Avoid loading the entire denoiser on small graphics cards.
+            pipe.enable_sequential_cpu_offload()
+        else:
+            pipe.enable_model_cpu_offload()
     else:
         pipe.to(device)
         if device == "mps":
-            pipe.enable_attention_slicing()
+            # On large Apple GPUs use native scaled dot product attention.
+            # Smaller devices trade throughput for lower peak memory.
+            if not native_mps:
+                pipe.enable_attention_slicing()
+            else:
+                print("FORM native MPS attention", opts["torch_dtype"], flush=True)
     print("Running local SDXL + ControlNet", flush=True)
 
     return pipe
@@ -123,6 +148,7 @@ def generate(src, dst, style):
     from PIL import Image
 
     pipe = load_pipeline()
+    print("FORM_STAGE infer", flush=True)
     native, size = dimensions(Path(src).read_bytes())
     im = Image.open(src).convert("RGB").resize(size, Image.Resampling.LANCZOS)
     gray = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2GRAY)

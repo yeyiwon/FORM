@@ -13,12 +13,12 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("FORM Studio")]
-[assembly: AssemblyVersion("0.4.3.0")]
+[assembly: AssemblyVersion("0.4.5.0")]
 
 sealed class Studio : Form
 {
     static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FORM");
-    static readonly string Install = Path.Combine(Home, "Studio-0.4.3");
+    static readonly string Install = Path.Combine(Home, "Studio-0.4.5");
     static readonly string App = Path.Combine(Install, "FORM");
     static readonly string SystemDir = Environment.SystemDirectory;
     static readonly Regex Endpoint = new Regex(@"^http://127\.0\.0\.1:[0-9]{1,5}/[a-f0-9]{48}$");
@@ -62,7 +62,7 @@ sealed class Studio : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        var brand = new Label { Text = "FORM    /    STUDIO                                      0.4.3    ·    LOCAL AI", ForeColor = Color.FromArgb(42, 95, 81) };
+        var brand = new Label { Text = "FORM    /    STUDIO                                      0.4.5    ·    LOCAL AI", ForeColor = Color.FromArgb(42, 95, 81) };
         brand.SetBounds(26, 22, 510, 26);
         title.Font = new Font(Font.FontFamily, 15f, FontStyle.Bold);
         title.SetBounds(24, 60, 520, 40);

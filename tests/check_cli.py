@@ -15,7 +15,15 @@ def verify(path):
         if not win:
             assert z.getinfo("FORM/form.command").external_attr >> 16 & stat.S_IXUSR
         assert z.read("FORM/View.html").startswith(b"<!doctype html>")
-        for name in ("studio.py", "studio_cli.py", "convert.py", "start.py", "mesh.py"):
+        for name in (
+            "studio.py",
+            "studio_cli.py",
+            "form_progress.py",
+            "form_memory.py",
+            "convert.py",
+            "start.py",
+            "mesh.py",
+        ):
             ast.parse(z.read("FORM/" + name))
         names = z.namelist()
         if win:
@@ -36,6 +44,8 @@ def verify(path):
                 "ai_check.py",
                 "setup_ai.py",
                 "studio_cli.py",
+                "form_progress.py",
+                "form_memory.py",
                 "start.py",
             ):
                 assert ext.read("form_studio/" + name) == z.read("FORM/" + name)

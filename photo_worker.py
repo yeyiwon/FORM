@@ -4,6 +4,8 @@ import json
 import re
 import sys
 from pathlib import Path
+from form_memory import low_memory
+
 import cv2
 import numpy as np
 from PIL import Image, ImageFilter
@@ -28,11 +30,21 @@ def mask(job, size):
 
 
 def layout(size):
-    w, h = size
+    compact = low_memory()
     scale = min(1.0, 2160 / max(size))
     W, H = [max(64, round(s * scale / 8) * 8) for s in size]
 
     def spans(s):
+        if compact and s > 832:
+            # Work in 8-pixel units. At least 144 pixels overlap. The full
+            # 2160px synthesis canvas and native Cycles resolution stay intact.
+            units, overlap = s // 8, 18
+            stride = 104 - overlap
+            count = (units - overlap + stride - 1) // stride
+            step = (units - overlap + count - 1) // count
+            length = step + overlap
+            return [(8 * start, 8 * (start + length))
+                    for start in (min(i * step, units - length) for i in range(count))]
         if s <= 1184:
             return [(0, s)]
         t = ((s + 184) // 16) * 8
@@ -52,9 +64,10 @@ def synthesize(pipe, job):
     protected = ink.filter(ImageFilter.MaxFilter(5))
     base.paste((147, 144, 138), (0, 0, *base.size), protected)
     src = base.resize(work, Image.Resampling.LANCZOS)
-    src.save(job / "input.png")
+    src.save(job / "input.png", compress_level=1)
     style = (job / "style.txt").read_text(encoding="utf-8")[:160]
     settings = []
+    embeddings = None
     for i, box in enumerate(boxes):
         tile = src.crop(box)
         a = np.asarray(tile)
@@ -73,10 +86,41 @@ def synthesize(pipe, job):
         )
         seed = 17921 + i
         print("SDXL", job.name, i + 1, len(boxes), tile.size, flush=True)
+
+        def on_step(pipeline, step, timestep, values):
+            print(
+                "FORM_STAGE infer",
+                i,
+                len(boxes),
+                step + 1,
+                pipeline.num_timesteps,
+                flush=True,
+            )
+            return values
+
+        print("FORM_STAGE infer", i, len(boxes), 0, 1, flush=True)
         with torch.inference_mode():
+            if embeddings is None:
+                negative = "CGI, illustration, video game, plastic, people, typography, clutter, new furniture, harsh bloom, warped edges, grainy, watermark"
+                if hasattr(pipe, "encode_prompt"):
+                    # The prompt, negative prompt and CFG are shared by every tile.
+                    pos, neg, pooled, pooled_neg = pipe.encode_prompt(
+                        prompt=prompt,
+                        negative_prompt=negative,
+                        device=pipe._execution_device,
+                        do_classifier_free_guidance=True,
+                    )
+                    embeddings = dict(
+                        prompt_embeds=pos,
+                        negative_prompt_embeds=neg,
+                        pooled_prompt_embeds=pooled,
+                        negative_pooled_prompt_embeds=pooled_neg,
+                    )
+                else:
+                    embeddings = dict(prompt=prompt, negative_prompt=negative)
             out = pipe(
-                prompt=prompt,
-                negative_prompt="CGI, illustration, video game, plastic, people, typography, clutter, new furniture, harsh bloom, warped edges, grainy, watermark",
+                **embeddings,
+                callback_on_step_end=on_step,
                 image=tile,
                 control_image=control,
                 width=tile.width,
@@ -88,9 +132,11 @@ def synthesize(pipe, job):
         # keeps the physical plate and fades smoothly into a good neighbor.
         fallback = bool(np.asarray(out.convert("L")).std() < 3)
         if fallback:
+            if (job / "mps-half").exists() and np.asarray(out).max() == 0:
+                raise FloatingPointError("Black MPS tile")
             print("Keeping physical tile", i + 1, flush=True)
             out = tile
-        out.save(job / f"tile-{i}.png")
+        out.save(job / f"tile-{i}.png", compress_level=1)
         settings.append(dict(seed=seed, box=box, preserved=fallback, **opts))
     (job / "tiles.json").write_text(json.dumps(settings, indent=2))
 
@@ -211,7 +257,7 @@ def composite(job):
         ).astype("u1")
     result[hard] = base[hard]
     with (job / "detail.png").open("xb") as f:
-        Image.fromarray(result).save(f, "PNG")
+        Image.fromarray(result).save(f, "PNG", compress_level=2)
     saved = np.asarray(layer(job, "detail"))
     changed = (saved != base).any(2)
     if changed[hard].any():
@@ -219,7 +265,9 @@ def composite(job):
     settings = json.loads((job / "tiles.json").read_text())
     preserved = sum(bool(t.get("preserved")) for t in settings)
     stats = {
-        "ai": "offline SDXL + ControlNet Canny" if changed.any() else "Cycles (no AI changes)",
+        "ai": "offline SDXL + ControlNet Canny"
+        if changed.any()
+        else "Cycles (no AI changes)",
         "preserved_tiles": preserved,
         "size": [w, h],
         "synthesis_size": [W, H],
@@ -239,7 +287,9 @@ def main():
     if sys.argv[2] == "infer":
         from ai_worker import load_pipeline
 
-        pipe = load_pipeline()
+        pipe = load_pipeline(
+            native_attention=True, half_marker=Path(sys.argv[3]) / "mps-half"
+        )
         for path in sys.argv[3:]:
             synthesize(pipe, Path(path))
     else:

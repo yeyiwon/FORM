@@ -26,7 +26,7 @@ jobs:
           Expand-Archive release.zip -DestinationPath 'test folder'
           Set-Location 'test folder/FORM'
           if ('${{ inputs.candidate }}' -eq 'true') {
-            Copy-Item ../../get-blender.cmd,../../form.cmd,../../start.py,../../studio_cli.py -Destination .
+            Copy-Item ../../get-blender.cmd,../../form.cmd,../../start.py,../../studio_cli.py,../../form_progress.py,../../form_memory.py,../../convert.py,../../mesh.py,../../studio.py,../../ai_worker.py,../../photo_worker.py -Destination .
           }
           .\get-blender.cmd
           if ($LASTEXITCODE) { throw 'Blender setup failed' }

@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -5,12 +6,38 @@ vendor = Path(__file__).resolve().parent / "vendor"
 if vendor.is_dir():
     sys.path.insert(0, str(vendor))
 
-import openskp
+from openskp import _core, instanced_scene
 
 path = Path(sys.argv[1])
 if path.suffix.lower() != ".skp":
     raise ValueError("SKP 파일을 선택하세요")
-s = openskp.SkpFile.open(str(path)).build_instanced_scene()
+
+
+# OpenSKP 1.10 preserves hidden placements in its scene graph. Resolve face
+# tags before triangulation, while individual tag IDs are still available.
+def visible_scene(path):
+    print("FORM_STAGE parse", flush=True)
+    parsed = _core.full_parse(str(path))
+    print("FORM_STAGE geometry", flush=True)
+    off = {
+        i
+        for i, name in parsed["layer_id_to_name"].items()
+        if parsed.get("layer_hidden", {}).get(name)
+    }
+    for definition in parsed["defs_dict"].values():
+        builder = definition["builder"]
+        if off:
+            for face in builder.faces.values():
+                if face.get("layer") in off:
+                    face["hidden"] = True
+        # Remove placements, never definitions shared by visible copies.
+        builder.instances[:] = [i for i in builder.instances if not i.get("hidden")]
+    return instanced_scene.build_instanced_scene(parsed, include_curve_sets=False)
+
+
+s = visible_scene(path)
+print("FORM_STAGE pack", flush=True)
+
 import json
 import struct
 
@@ -88,8 +115,41 @@ for m in s.gltf_materials:
             alphaMode="BLEND" if c[3] < 1 else "OPAQUE",
         ),
     )
+
+
+# Only detached, explicitly tagged ceiling assemblies can be used for photos.
+# Never revive individual Hide, alternative layouts or other disabled tags.
+ceiling_tags = {
+    tag for tag, off in getattr(s, "layer_hidden", {}).items()
+    if off and re.fullmatch(
+        r"[\d. _-]*(?:천장(?:\s*및\s*조명)?|ceiling(?:\s*(?:&|and)\s*lighting)?)",
+        tag.strip(), re.I,
+    )
+}
+
+
+def branches(node):
+    for child in node.children:
+        if child.hidden:
+            continue
+        if not s.layer_hidden.get(child.layer, False):
+            yield child, False
+        elif child.layer in ceiling_tags:
+            yield child, True
+
+
+def used_meshes(node):
+    if node.mesh_resource_id is not None:
+        yield node.mesh_resource_id
+    for child, _ in branches(node):
+        yield from used_meshes(child)
+
+
+used = set(used_meshes(s.scene_hierarchy))
 ids = {}
 for r in s.mesh_resources:
+    if r.id not in used:
+        continue
     ps = []
     for a in r.primitives:
         if not len(a.indices):
@@ -111,13 +171,19 @@ for r in s.mesh_resources:
         ids[r.id] = push("meshes", dict(primitives=ps))
 
 
-def emit(n):
+def emit(n, ceiling=False):
     d = dict(matrix=list(n.matrix), name=n.name or n.definition_name or "")
     i = push("nodes", d)
     if n.mesh_resource_id in ids:
         d["mesh"] = ids[n.mesh_resource_id]
-    if n.children:
-        d["children"] = [emit(c) for c in n.children]
+    children, detached = [], []
+    for child, off in branches(n):
+        target = detached if off and not ceiling else children
+        target.append(emit(child, ceiling or off))
+    if detached:
+        d["extras"] = {"formCeiling": detached}
+    if children:
+        d["children"] = children
     return i
 
 
@@ -125,10 +191,11 @@ emit(s.scene_hierarchy)
 g["buffers"] = [dict(byteLength=len(buf))]
 b = json.dumps(g, separators=(",", ":")).encode()
 b += b" " * (-len(b) % 4)
-open(sys.argv[2], "xb").write(
-    struct.pack("<4sIIII", b"glTF", 2, 28 + len(b) + len(buf), len(b), 0x4E4F534A)
-    + b
-    + struct.pack("<II", len(buf), 0x004E4942)
-    + buf
-)
+with open(sys.argv[2], "xb") as stream:
+    stream.write(
+        struct.pack("<4sIIII", b"glTF", 2, 28 + len(b) + len(buf), len(b), 0x4E4F534A)
+        + b
+        + struct.pack("<II", len(buf), 0x004E4942)
+    )
+    stream.write(buf)
 print(len(buf), len(ids), len(g["nodes"]), len(g["textures"]))

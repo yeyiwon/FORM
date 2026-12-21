@@ -62,3 +62,8 @@
 !/macos/*.swift
 !/macos/*.sh
 !/macos/Info.plist
+
+!/form_progress.py
+!/form_memory.py
+!/tests/visibility.py
+!/tests/progress.py

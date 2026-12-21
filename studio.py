@@ -18,9 +18,14 @@ scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
 scene.render.filepath = str(job / "render.png")
 photo = "--studio-photo" in sys.argv
+interior = "--interior-ceiling" in sys.argv
 surfaces = Path(__file__).parent / "surfaces"
 scene.cycles.samples = cam["samples"]
 if photo:
+    # Reuse the acceleration structure across the photo, artwork and depth
+    # renders. All three passes use exactly the same mesh and camera.
+    scene.render.use_persistent_data = True
+    scene.render.image_settings.compression = 15
     scene.cycles.pixel_filter_type = "BLACKMAN_HARRIS"
     scene.cycles.filter_width = 1.15
 scene.cycles.use_denoising = True
@@ -88,8 +93,9 @@ add(bpy.data.objects.new("Sun", sun)).rotation_euler = (
 
 if photo:
     # Light enters through the glazed wall. Keep the source emissive mesh intact.
-    sun.energy = 16 * cam["day"]
-    sun.angle = 0.045
+    # Diffuse the direct beam at the glazing without changing camera EV.
+    sun.energy = (10.5 if interior else 16) * cam["day"]
+    sun.angle = 0.085 if interior else 0.045
     sun.color = (1, 0.89, 0.74)
     bpy.data.objects["Sun"].rotation_euler = (
         Vector(cam.get("sun_direction", (-0.24, 1, -0.29)))
@@ -97,7 +103,7 @@ if photo:
         .to_euler()
     )
     bg.inputs[0].default_value = (0.66, 0.82, 1, 1)
-    bg.inputs[1].default_value = 6.1 * cam["day"]
+    bg.inputs[1].default_value = (5.2 if interior else 6.1) * cam["day"]
     scene.view_settings.exposure -= 0.12
 tri = np.memmap(job / "tri2", dtype="<f4", mode="r").reshape(-1, 16)
 
@@ -132,6 +138,9 @@ def painted_faces(tri, materials):
 
 
 materials = json.loads((job / "materials.json").read_text())
+if interior:
+    ceiling = np.memmap(job / "ceiling.tri", dtype="<f4", mode="r").reshape(-1, 16)
+    tri = np.concatenate((tri, ceiling))
 tri = painted_faces(tri, materials)
 mesh = bpy.data.meshes.new("Model")
 obj = add(bpy.data.objects.new("Model", mesh))
@@ -337,7 +346,7 @@ for i, m in enumerate(materials):
                 "MINIMUM", margins[0], node_math("MULTIPLY", margins[1], 1.65)
             )
             ramp = nodes.new("ShaderNodeMapRange")
-            for j, val in enumerate((0.018, 0.035, 0, 7.8 * cam["lamps"]), 1):
+            for j, val in enumerate((0.018, 0.035, 0, (5.2 if interior else 7.8) * cam["lamps"]), 1):
                 ramp.inputs[j].default_value = val
             link(border, ramp.inputs[0])
             link(ramp.outputs[0], inp["Emission Strength"])
@@ -418,6 +427,9 @@ print("FORM triangles", n, counts, flush=True)
 
 def reference_passes():
     """Inspection only. The unlit view is a projection, not SketchUp UI output."""
+    print("FORM_STAGE surface", flush=True)
+    scene.render.film_transparent = False
+    scene.render.image_settings.color_mode = "RGB"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = 0
     scene.render.dither_intensity = 0
@@ -482,9 +494,10 @@ if "--source-passes" in sys.argv:
     reference_passes()
 else:
     if "--ink-only" not in sys.argv:
+        print("FORM_STAGE light", flush=True)
         bpy.ops.render.render(write_still=True)
     (job / "report.json").write_text(
-        json.dumps(dict(device=backend, triangles=n, materials=counts), indent=2)
+        json.dumps(dict(device=backend, triangles=n, materials=counts, interior_ceiling=interior), indent=2)
     )
 
     # A second, unlit pass protects legibility from denoising and tone mapping.
@@ -492,7 +505,8 @@ else:
         # Unknown textures may contain printed artwork or lettering.
         return bool(m["image"]) and (photo or classify(m["name"]) == "print")
 
-    if any(map(artwork, materials)):
+    if "--reuse-masks" not in sys.argv and any(map(artwork, materials)):
+        print("FORM_STAGE ink", flush=True)
         if photo:
             scene.cycles.filter_width = 1.15
             scene.view_settings.look = "None"
@@ -526,3 +540,6 @@ else:
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
         bpy.ops.render.render(write_still=True)
+
+    if photo and "--ink-only" not in sys.argv and "--reuse-masks" not in sys.argv:
+        reference_passes()

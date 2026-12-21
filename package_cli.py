@@ -9,6 +9,8 @@ def build(target, wheels, output):
     launcher = "form.cmd" if win else "form.command"
     files = [
         "start.py",
+        "form_progress.py",
+        "form_memory.py",
         "studio_cli.py",
         "studio.py",
         "ai_worker.py",
