@@ -1,3 +1,7 @@
+## Mac에서 앱으로 시작
+
+터미널 없이 시작하려면 [Apple Silicon용 FORM.app 안내](https://github.com/yeyiwon/FORM#mac-start)를 확인하세요. 자동 설치용 ZIP과 개발용 CLI ZIP은 별개입니다. Mac 앱은 Apple 배포 서명과 공증 전 시험판으로 다운로드 후 실행이 차단될 수 있습니다. 아래의 Blender와 Python 수동 설치 안내는 CLI ZIP 사용자용입니다.
+
 ## Windows에서 바로 시작
 
 [FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.

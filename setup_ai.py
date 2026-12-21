@@ -26,6 +26,9 @@ REPOS = {
 }
 UV = "https://files.pythonhosted.org/packages/11/0b/50e13ebc1eedb36d88524b7740f78351be33213073e3faf81ac8925d0c6e/uv-0.9.18-py3-none-win_amd64.whl"
 UV_SHA = "c82b0e2e36b33e2146fba5f0ae6906b9679b3b5fe6a712e5d624e45e441e58e9"
+MAC_UV = "https://files.pythonhosted.org/packages/b7/0b/9487d83adf5b7fd1e20ced33f78adf84cb18239c3d7e91f224cedba46c08/uv-0.9.18-py3-none-macosx_11_0_arm64.whl"
+MAC_SHA = "cf33f4146fd97e94cdebe6afc5122208eea8c55b65ca4127f5a5643c9717c8b8"
+MAC_APP = sys.platform == "darwin" and sys.argv[1:] == ["--accept", "--reuse"]
 PACKAGES = [
     "diffusers==0.35.2",
     "transformers==4.55.4",
@@ -60,6 +63,12 @@ def run(*args, offline=False):
         UV_NO_CACHE="1",
         UV_HTTP_TIMEOUT="180",
     )
+    if MAC_APP:
+        env.update(
+            UV_NO_CONFIG="1",
+            UV_PYTHON_INSTALL_DIR=str(HOME / "python"),
+            UV_CACHE_DIR=str(HOME / "cache"),
+        )
     subprocess.run(
         args,
         check=True,
@@ -70,6 +79,15 @@ def run(*args, offline=False):
 
 
 def digest(path):
+    # Apple's accelerated SHA-256 is much faster on large model files than
+    # the crypto library linked into Blender's embedded Python.
+    if MAC_APP and path.stat().st_size >= 8 * 1024**2 and Path("/usr/bin/openssl").is_file():
+        raw = subprocess.check_output(
+            ["/usr/bin/openssl", "dgst", "-sha256", "-binary", str(path)], timeout=300
+        )
+        if len(raw) != 32:
+            raise ValueError("Invalid SHA-256 output")
+        return raw.hex()
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
@@ -117,13 +135,18 @@ def fetch(url, path, sha, size=None):
 
 
 def runtime():
-    if WIN:
-        wheel = HOME / "uv.whl"
-        fetch(UV, wheel, UV_SHA)
-        uv = HOME / "uv.exe"
+    if WIN or MAC_APP:
+        wheel = HOME / ("uv.whl" if WIN else "uv-macos-arm64.whl")
+        fetch(UV if WIN else MAC_UV, wheel, UV_SHA if WIN else MAC_SHA)
+        uv = HOME / ("uv.exe" if WIN else "uv")
         with zipfile.ZipFile(wheel) as z:
-            member = next(n for n in z.namelist() if n.endswith("/uv.exe"))
-            uv.write_bytes(z.read(member))
+            member = next(n for n in z.namelist() if n.endswith("/" + uv.name))
+            with tempfile.NamedTemporaryFile(dir=HOME, delete=False) as temp:
+                temp.write(z.read(member))
+            path = Path(temp.name)
+            if MAC_APP:
+                path.chmod(0o700)
+            path.replace(uv)
         if not PYTHON.exists():
             run(
                 uv,
@@ -135,7 +158,7 @@ def runtime():
                 HOME / "env",
             )
         pip = [uv, "pip", "install", "--python", PYTHON, "--only-binary=:all:"]
-        if shutil.which("nvidia-smi"):
+        if WIN and shutil.which("nvidia-smi"):
             pip.extend(["--index", "https://download.pytorch.org/whl/cu128"])
     else:
         if sys.version_info[:2] != (3, 12):
@@ -156,26 +179,32 @@ def install(*, reuse=False):
     files = json.loads((ROOT / "ai-files.json").read_text())
     marker = HOME / "form-installer-v1"
     ready = HOME / "verified.json"
+
+    def valid_weights():
+        return all(
+            (HOME / f).is_file()
+            and (HOME / f).stat().st_size == size
+            and digest(HOME / f) == sha
+            for f, (size, sha) in files.items()
+        )
+
     if HOME.exists() and not marker.is_file():
-        if PYTHON.is_file() and all((HOME / f).is_file() for f in files):
+        if PYTHON.is_file() and valid_weights():
             verify()
             return
         raise SystemExit(f"Existing unmanaged folder left unchanged: {HOME}")
-    if (
-        ready.is_file()
-        and PYTHON.is_file()
-        and all(
-            (HOME / f).is_file()
-            and (HOME / f).stat().st_size == v[0]
-            and digest(HOME / f) == v[1]
-            for f, v in files.items()
-        )
-    ):
+    if ready.is_file() and PYTHON.is_file() and valid_weights():
         if reuse and ready.read_text() == json.dumps(REPOS):
             print("FORM_AI_READY", flush=True)
             return
         verify()
         return
+    if MAC_APP:
+        import platform
+        if platform.machine() != "arm64":
+            raise SystemExit("Apple Silicon required")
+        if int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"])) < 16 * 1024**3:
+            raise SystemExit("Insufficient memory for local SDXL")
     if WIN:
         import ctypes
 

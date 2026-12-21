@@ -57,3 +57,8 @@
 !/windows/Setup.cs
 !/windows/build.ps1
 !/tests/photo_fallback.py
+
+!/macos/
+!/macos/*.swift
+!/macos/*.sh
+!/macos/Info.plist

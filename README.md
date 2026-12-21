@@ -1,8 +1,25 @@
 # FORM Studio · 0.4.3 alpha
 
-**[Windows 10·11 x64용 FORM-Setup.exe 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup.exe)**　·　[Apple Silicon Mac ZIP](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip)　·　[릴리스와 SHA-256](https://github.com/yeyiwon/FORM/releases/latest)
+**[Windows 10·11 x64용 FORM-Setup.exe 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup.exe)**　·　[Apple Silicon Mac 시험판 안내](#mac-start)　·　[릴리스와 SHA-256](https://github.com/yeyiwon/FORM/releases/latest)
 
 자기 SketchUp 파일을 열고 3D 공간에서 구도를 정한 뒤 내 컴퓨터에서 AI로 렌더합니다. API 키가 필요 없습니다.
+
+<a id="mac-start"></a>
+
+## [Mac용 FORM.app 다운로드 · Apple Silicon](https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Setup-macOS-arm64.zip)
+
+**macOS 14 이상 · M 시리즈 전용 · 배포 서명 전 시험판**
+
+Apple Developer ID 서명과 공증이 완료되지 않아 Gatekeeper 배포 평가를 통과하지 못했습니다. 인터넷에서 받은 앱의 실행이 차단될 수 있습니다. 차단되면 보안 설정을 낮추지 마세요. [Apple의 실행 정책](https://support.apple.com/ko-kr/102445)
+
+1. ZIP 한 개를 받으세요. 자동으로 풀리지 않으면 ZIP을 먼저 여세요.
+2. **FORM.app**을 더블클릭하면 Blender 5.2와 전용 Python, 로컬 AI를 준비합니다. 터미널이나 관리자 설치 명령은 필요하지 않습니다.
+3. 설치가 끝나면 기본 브라우저에서 **내 모델 선택 → SKP 열기 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트** 순서로 사용하세요. 작업 중 FORM 창은 열어 두세요.
+4. 다음에도 같은 FORM.app을 여세요. 검증된 모델은 다시 받지 않습니다. 설치 중 오류가 나면 **다시 시도**, AI 설치에 실패했으면 **AI 없이 열기**를 선택할 수 있습니다.
+
+첫 실행 전 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하고 동의하는 경우에만 실행하세요. 처음에는 인터넷으로 모델 약 7.3 GB와 별도 실행 환경을 받습니다. AI 설치는 메모리 16 GB 이상이 필요하며 여유 공간 25 GB 이상을 권장합니다. 큰 모델이나 8K는 더 많은 메모리가 필요할 수 있습니다. 유료 API를 사용하지 않습니다.
+
+설치 위치는 사용자 홈의 `Library/Application Support/FORM`과 `.form-local/sdxl-v1`입니다. 기존 Blender는 개발사 서명이 유효하고 호환되는 경우에만 사용합니다. 앱과 함께 제공되는 SketchUp 확장은 없으며, 확장이 필요할 때만 아래 RBZ를 별도로 받으세요.
 
 ## Windows에서 시작하기
 
@@ -22,7 +39,7 @@
 
 ### ZIP과 명령줄을 직접 사용하는 경우
 
-[Windows x64 ZIP](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip) · [CLI 명령과 카메라 고정](CLI.md)
+[Windows x64 ZIP](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip) · [Mac CLI ZIP](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip) · [CLI 명령과 카메라 고정](CLI.md)
 
 이전 ZIP도 계속 사용할 수 있습니다. ZIP은 모두 풀고 FORM 폴더 안에서 실행하세요. GitHub의 Code → Download ZIP은 개발용 소스입니다.
 
@@ -36,13 +53,15 @@
 
 ### SketchUp 없이 사용하기
 
-Windows는 **FORM-Setup.exe**, Apple Silicon Mac은 Blender 5.2를 설치하고 **form.command**를 엽니다. SKP 선택 → 바닥 더블클릭 → WASD 이동 → 시점 고정 → Studio → 로컬 AI 선택 → 렌더 PNG + 프롬프트. AI 없이 Cycles만 사용해도 됩니다. Windows EXE는 FORM 종료 버튼, ZIP 명령 창은 Q와 Enter로 종료하세요.
+Windows는 **FORM-Setup.exe**, Apple Silicon Mac은 **FORM.app**을 엽니다. SKP 선택 → 바닥 더블클릭 → WASD 이동 → 시점 고정 → Studio → 로컬 AI 선택 → 렌더 PNG + 프롬프트. AI 없이 Cycles만 사용해도 됩니다. Windows EXE는 FORM 종료 버튼, ZIP 명령 창은 Q와 Enter로 종료하세요.
 
-ZIP에 운영체제별 확장이 들어 있습니다. 이미 엔진이 준비돼 있다면 [Windows RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.rbz) 또는 [Mac RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.rbz)만 받으세요. 서명 전 실험판입니다. 보안 정책이 차단하면 독립 ZIP을 사용하세요.
+CLI ZIP에 운영체제별 확장이 들어 있습니다. 이미 엔진이 준비돼 있다면 [Windows RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.rbz) 또는 [Mac RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.rbz)만 받으세요. 서명 전 실험판입니다. 보안 정책이 차단하면 보호 기능을 우회하지 마세요.
 
 **한계** 실제 SketchUp 안의 동작과 Windows GPU별 성능은 검증 전입니다. 재질명으로 인식한 표지 영역은 로컬 AI 적용 후 복원합니다. 임의의 SKP에서 모든 글자, 가시성, 텍스처 및 조명 재현은 보장하지 않습니다. 보존이 중요하면 원본과 꼭 비교하세요. 신뢰할 수 있는 SKP만 여세요.
 
 ## 개발 및 패키징
+
+Apple Silicon용 앱은 Xcode가 설치된 Mac에서 기존 0.4.3 Mac CLI ZIP의 체크섬을 대조한 뒤 조립합니다. 저장소 루트에서 `bash macos/build.sh /path/to/FORM-macOS-arm64.zip /path/to/new-output`을 실행합니다. 출력 디렉터리는 새 경로를 지정하세요. 이 과정의 로컬 서명은 Apple Developer ID 배포 서명과 공증을 대체하지 않습니다.
 
 [SketchUp 확장 및 Studio CLI 사용법](CLI.md) · Windows x64 및 Apple Silicon용 RBZ와 ZIP은 Blender 5.2에 포함된 Python 3.13과 NumPy를 사용합니다. Blender는 별도 설치합니다. 기본 ZIP에 유료 API나 모델을 넣지 않습니다.
 
