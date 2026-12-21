@@ -13,7 +13,9 @@ def build(target, wheels, output):
         "studio.py",
         "ai_worker.py",
         "setup_ai.py",
-        *(["get-blender.cmd"] if win else []),
+        "ai_check.py",
+        "ai-files.json",
+        *(["get-blender.cmd", "Install-AI.cmd"] if win else []),
         "convert.py",
         "mesh.py",
         "render.py",
@@ -45,13 +47,21 @@ def build(target, wheels, output):
     print(output)
     rbz = output.with_suffix(".rbz")
     with zipfile.ZipFile(rbz, "x", zipfile.ZIP_DEFLATED) as bundle:
-        for name in ("form_studio.rb", "form_studio/main.rb", "form_studio/panel.html"):
+        for name in (
+            "form_studio.rb",
+            "form_studio/main.rb",
+            "form_studio/panel.html",
+            "form_studio/camera16.png",
+            "form_studio/camera32.png",
+        ):
             bundle.write(Path("sketchup") / name, name)
         for name in files:
-            if name not in ("View.html", "get-blender.cmd", launcher):
+            if name not in ("View.html", "get-blender.cmd", "Install-AI.cmd", launcher):
                 bundle.write(name, "form_studio/" + name)
         for p in paths:
             bundle.write(p, "form_studio/vendor/" + p.relative_to(wheels).as_posix())
+    with zipfile.ZipFile(output, "a") as z:
+        z.write(rbz, "FORM/" + rbz.name)
     print(rbz)
 
 

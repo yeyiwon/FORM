@@ -164,12 +164,26 @@ def install():
         ready.is_file()
         and PYTHON.is_file()
         and all(
-            (HOME / f).is_file() and (HOME / f).stat().st_size == v[0]
+            (HOME / f).is_file()
+            and (HOME / f).stat().st_size == v[0]
+            and digest(HOME / f) == v[1]
             for f, v in files.items()
         )
     ):
         verify()
         return
+    if WIN:
+        import ctypes
+
+        ram_kib = ctypes.c_ulonglong()
+        if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(
+            ctypes.byref(ram_kib)
+        ):
+            print(f"Installed RAM: {ram_kib.value / 1024**2:.1f} GiB")
+            if ram_kib.value < 12 * 1024**2:
+                raise SystemExit(
+                    "Insufficient memory for this SDXL setup. Use form.cmd with Cycles."
+                )
     gpu = WIN and shutil.which("nvidia-smi")
     need = (
         sum(size for f, (size, _) in files.items() if not (HOME / f).exists())

@@ -15,6 +15,21 @@ jobs:
         run: |
           Get-PSDrive C
           Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
+      - name: Download public Studio release
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.3.0/FORM-Windows-x64.zip" -o release.zip
+          if ($LASTEXITCODE) { throw 'Download failed' }
+          if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
+          Expand-Archive release.zip -DestinationPath 'test folder'
       - name: Install Blender, Python, SDXL and run offline inference
         shell: cmd
+        working-directory: test folder/FORM
         run: call Install-AI.cmd --accept
+      - name: Render through the packaged engine
+        shell: pwsh
+        working-directory: test folder/FORM
+        run: |
+          $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
+          & $py -EsB ../../tests/ai_smoke.py
+          if ($LASTEXITCODE) { throw 'AI render failed' }

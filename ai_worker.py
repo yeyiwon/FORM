@@ -82,7 +82,7 @@ def generate(src, dst, style):
     )
     if device == "cpu":
         torch.set_num_threads(min(9, os.cpu_count() or 4))
-    print("모델 읽는 중 · " + device, flush=True)
+    print("Loading AI on " + device, flush=True)
     opts = dict(
         local_files_only=True,
         use_safetensors=True,
@@ -114,7 +114,7 @@ def generate(src, dst, style):
         pipe.to(device)
         if device == "mps":
             pipe.enable_attention_slicing()
-    print("모델 로드 완료 · 윤곽선 추출 및 생성 시작", flush=True)
+    print("Running local SDXL + ControlNet", flush=True)
 
     native, size = dimensions(Path(src).read_bytes())
     im = Image.open(src).convert("RGB").resize(size, Image.Resampling.LANCZOS)

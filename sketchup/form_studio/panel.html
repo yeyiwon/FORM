@@ -21,25 +21,29 @@ input{accent-color:#214d38}#slider{width:100%}#go{background:#214d38;color:white
 <label>품질<select id="quality"><option value="fine">정밀 · 1536px</option><option value="draft">미리보기 · 768px</option></select></label></div>
 <label>재질과 분위기<textarea id="prompt" maxlength="300" placeholder="예: 옅은 오크 무늬와 부드러운 간접광"></textarea></label>
 <label><input type="checkbox" id="ai"> 로컬 AI 디테일 보강</label>
-<small id="hint">기본은 Cycles 렌더입니다. 입력한 설명은 저장용 프롬프트에 포함됩니다.</small>
+<button id="folder">기존 AI 폴더 선택</button><br><small id="hint">기본은 Cycles 렌더입니다. 입력한 설명은 저장용 프롬프트에 포함됩니다.</small>
 <button id="go">현재 구도 렌더링</button></fieldset>
 <div id="files" class="row" hidden><button id="save">PNG 저장</button><button id="text">프롬프트 저장</button></div>
 <script>
 const $=id=>document.getElementById(id)
 const state=()=>({ai:$('ai').checked,fine:$('quality').value==='fine',light:$('light').value,prompt:$('prompt').value})
-function busy(v){$('settings').disabled=$('refresh').disabled=v;$('go').textContent=v?'렌더링 중…':'현재 구도 렌더링';if(v)$('status').textContent='이 컴퓨터에서 렌더링하고 있습니다.'}
+function update(){ $('go').textContent=$('ai').checked?'현재 구도 AI 실사화':'현재 구도 렌더링'
+$('hint').textContent=$('ai').checked?'SDXL + ControlNet · 모델과 사진은 이 컴퓨터에서 처리합니다.':'Cycles 렌더 · Windows 로컬 AI 설치는 Install-AI.cmd를 실행하세요.'}
+function busy(v){$('settings').disabled=$('refresh').disabled=v;$('go').textContent=v?'렌더링 중…':'현재 구도 렌더링';if(!v)update();if(v)$('status').textContent='이 컴퓨터에서 렌더링하고 있습니다.'}
 function split(){$('canvas').style.setProperty('--split',$('slider').value+'%')}
 window.FORM={
  busy,
+ installed(ok){$('ai').checked=ok;update()},
  preview(d){$('canvas').style.aspectRatio=d.width+'/'+d.height;$('before').src=d.src;$('before').hidden=false;$('after').hidden=$('files').hidden=$('compare').hidden=true;$('status').textContent=d.width+' × '+d.height+' · 렌더 시작 시 현재 구도를 다시 읽습니다.'},
  result(d){busy(false);$('after').src=d.src;$('after').hidden=$('files').hidden=$('compare').hidden=false;$('slider').value=0;split();$('status').textContent='완료 · '+d.device+(d.ai?' + 로컬 AI':' · Cycles')+' · 슬라이더로 비교하세요.'},
  error(message){busy(false);$('status').textContent=message}
 }
-$('ai').onchange=()=>$('hint').textContent=$('ai').checked?'설치된 SDXL + ControlNet을 사용합니다. 재질 설명은 영어를 권장합니다.':'재질 설명은 저장용 프롬프트에 포함됩니다.'
+$('ai').onchange=update
+$('folder').onclick=()=>sketchup.form('folder',state())
 $('slider').oninput=split
 $('refresh').onclick=()=>sketchup.form('preview',state())
 $('go').onclick=()=>{busy(true);sketchup.form('render',state())}
 $('save').onclick=()=>sketchup.form('save','png')
 $('text').onclick=()=>sketchup.form('save','txt')
-window.addEventListener('load',()=>$('refresh').click())
+window.addEventListener('load',()=>sketchup.form('ready',state()))
 </script></html>

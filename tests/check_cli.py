@@ -18,6 +18,27 @@ def verify(path):
         for name in ("studio.py", "studio_cli.py", "convert.py", "start.py", "mesh.py"):
             ast.parse(z.read("FORM/" + name))
         names = z.namelist()
+        if win:
+            assert "FORM/Install-AI.cmd" in names and "FORM/get-blender.cmd" in names
+        rbz = path.with_suffix(".rbz")
+        assert z.read("FORM/" + rbz.name) == rbz.read_bytes()
+        with ZipFile(rbz) as ext:
+            assert ext.testzip() is None
+            for icon in ("camera16.png", "camera32.png"):
+                assert ext.read("form_studio/" + icon).startswith(b"\x89PNG")
+            for name in (
+                "ai-files.json",
+                "ai_worker.py",
+                "ai_check.py",
+                "setup_ai.py",
+                "studio_cli.py",
+                "start.py",
+            ):
+                assert ext.read("form_studio/" + name) == z.read("FORM/" + name)
+            assert not any(
+                n.endswith((".skp", ".safetensors", ".env", ".raw", ".glb"))
+                for n in ext.namelist()
+            )
         assert not any(
             n.endswith((".skp", ".glb", ".raw", ".pyc", ".env")) for n in names
         )

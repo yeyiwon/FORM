@@ -32,7 +32,12 @@ module FormStudioLocal
   end
 
   def send_panel(name, data)
-    @panel.execute_script("FORM.#{name}(#{JSON.generate(data)})") if @panel && @panel.visible?
+    return unless @panel
+    unless @ready
+      (@events ||= []) << [name, data]
+      return
+    end
+    @panel.execute_script("FORM.#{name}(#{JSON.generate(data)})") if @panel.visible?
   end
 
   def image_data(path)
@@ -70,17 +75,31 @@ module FormStudioLocal
   end
 
   def ai_home
-    home = ENV['FORM_AI_HOME'] || Sketchup.read_default('FORMStudio','ai_home',File.join(Dir.home,'.form-local','sdxl-v1'))
-    unless File.directory?(File.join(home,'base')) && File.directory?(File.join(home,'edge'))
-      home=UI.select_directory(title:'신뢰하는 로컬 AI 폴더 선택 · env, base, edge 필요')
-      raise '로컬 AI 폴더가 없습니다. Cycles로 먼저 렌더하세요.' unless home && %w[env base edge].all? { |d| File.directory?(File.join(home,d)) }
-      Sketchup.write_default('FORMStudio','ai_home',home)
-    end
-    home
+    ENV['FORM_AI_HOME'] || Sketchup.read_default('FORMStudio','ai_home',
+      File.join(ENV['USERPROFILE'] || Dir.home,'.form-local','sdxl-v1'))
+  end
+
+  def installed?
+    exe = Sketchup.platform == :platform_win ? 'env/Scripts/python.exe' : 'env/bin/python'
+    [exe,'base/model_index.json','base/unet/diffusion_pytorch_model.fp16.safetensors',
+     'edge/diffusion_pytorch_model.fp16.safetensors'].all? { |f| File.file?(File.join(ai_home,f)) } &&
+      (!File.exist?(File.join(ai_home,'form-installer-v1')) || File.file?(File.join(ai_home,'verified.json')))
+  end
+
+  def quick_render
+    open_panel
+    return if @pid
+    render({'light'=>'day','fine'=>true,'ai'=>true,
+      'prompt'=>'natural daylight, accurate original materials, realistic contact shadows, architectural photography'})
+  rescue StandardError => e
+    send_panel('error',e.message)
   end
 
   def render(options)
     raise '이미 렌더링 중입니다.' if @pid
+    if options['ai'] && !installed?
+      raise '로컬 AI가 준비되지 않았습니다. Windows는 ZIP 속 Install-AI.cmd를 실행하세요. 기존 AI 폴더도 지정할 수 있습니다.'
+    end
     blender,python=tools
     env={'FORM_BLENDER'=>blender}
     env['FORM_AI_HOME']=ai_home if options['ai']
@@ -140,12 +159,36 @@ module FormStudioLocal
 
   def open_panel
     return @panel.bring_to_front if @panel && @panel.visible?
+    @ready=false
+    @events=[]
     @panel=UI::HtmlDialog.new(dialog_title:'FORM Studio',width:432,height:755,min_width:355,min_height:540,
       preferences_key:'FORMStudio.Panel',resizable:true,scrollable:true,style:UI::HtmlDialog::STYLE_DIALOG)
     @panel.set_file(File.join(ROOT,'panel.html'))
     @panel.add_action_callback('form') do |_,action,options|
       begin
         case action
+        when 'ready'
+          @ready=true
+          send_panel('installed',installed?)
+          queued=@events
+          @events=[]
+          queued.each { |name,data| send_panel(name,data) }
+          if queued.empty?
+            if @pid
+              send_panel('busy',true)
+            else
+              capture(options)
+            end
+          end
+        when 'folder'
+          next if @pid
+          dir=UI.select_directory(title:'직접 설치한 신뢰할 수 있는 AI 폴더 선택 · env, base, edge')
+          if dir
+            raise 'FORM_AI_HOME 환경 변수가 설정되어 있습니다.' if ENV['FORM_AI_HOME']
+            raise 'env, base, edge가 있는 폴더를 선택하세요.' unless %w[env base edge].all? { |f| File.directory?(File.join(dir,f)) }
+            Sketchup.write_default('FORMStudio','ai_home',dir)
+            send_panel('installed',installed?)
+          end
         when 'preview'
           if @pid
             send_panel('busy',true)
@@ -159,10 +202,19 @@ module FormStudioLocal
         send_panel('error',e.message)
       end
     end
-    @panel.set_on_closed { @panel=nil }
+    @panel.set_on_closed { @panel=nil; @events=[]; @ready=false }
     @panel.show
   end
   unless file_loaded?(__FILE__)
+    @quick=UI::Command.new('FORM · 현재 구도 AI 실사화') { quick_render }
+    @quick.tooltip='FORM · 현재 구도 AI 실사화'
+    @quick.status_bar_text='현재 원근 투시를 고정하고 Cycles와 로컬 AI로 렌더링합니다.'
+    @quick.small_icon=File.join(ROOT,'camera16.png')
+    @quick.large_icon=File.join(ROOT,'camera32.png')
+    @toolbar=UI::Toolbar.new('FORM Studio')
+    @toolbar.add_item(@quick)
+    @toolbar.get_last_state == TB_NEVER_SHOWN ? @toolbar.show : @toolbar.restore
+    UI.menu('Extensions').add_item(@quick)
     UI.menu('Extensions').add_item('FORM Studio') { open_panel }
     file_loaded(__FILE__)
   end

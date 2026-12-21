@@ -1,18 +1,22 @@
-# FORM Studio · 0.2.4 alpha
+# FORM Studio · 0.3.0 alpha
 
 **[Windows x64 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip)** · **[Apple Silicon Mac 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip)** · [릴리스와 체크섬](https://github.com/yeyiwon/FORM/releases/latest)
 
 자기 SKP를 열고 공간을 둘러본 뒤 시점을 고정해 로컬에서 렌더합니다. 결과 ZIP에는 PNG, 카메라와 편집 프롬프트가 들어갑니다. 유료 API 키가 필요 없습니다.
 
-1. 위 ZIP을 통째로 풉니다. Windows는 FORM 폴더의 **form.cmd** 실행 후 Y로 [공식 Blender 5.2.6](https://download.blender.org/release/Blender5.2/)을 받습니다. 약 406 MB이며 해시 검증 후 사용자 폴더에 풉니다. Mac은 Blender 5.2를 응용 프로그램에 설치한 뒤 **form.command**를 실행합니다.
-2. 브라우저에서 SKP를 선택하고 바닥을 더블클릭합니다. WASD로 이동하고 마우스로 둘러보세요. **시점 고정 → Studio → 렌더 PNG + 프롬프트**를 누릅니다. 종료는 실행 창에서 Q와 Enter입니다.
-3. 기본은 Cycles입니다. 선택 기능인 로컬 AI는 [설치 안내](CLI.md)를 읽고 별도로 준비하세요. Windows에서는 Python 3.12를 설치한 뒤 FORM 폴더에서 `py -3.12 setup_ai.py`를 실행합니다. 가중치 다운로드에는 별도 동의가 필요합니다.
+### Windows에서 SketchUp으로 한 번에 렌더하기
 
-### SketchUp 데스크톱 확장
+1. 위 Windows ZIP을 **모두 압축 풀기**로 풀고 FORM 폴더에서 **Install-AI.cmd**를 실행합니다. 모델 사용 조건을 확인하고 Y를 누르세요. Blender, 전용 Python, SDXL과 ControlNet을 준비하고 실제 오프라인 추론으로 검사합니다. 모델 약 7.3 GB 외에 실행 환경을 받습니다. 디스크 여유 25 GiB 이상을 권장합니다.
+2. 처음 한 번만 SketchUp 데스크톱의 확장 관리자 → 확장 설치에서 같은 폴더의 **FORM-Windows-x64.rbz**를 선택하세요. 기존 버전을 업데이트했다면 SketchUp을 다시 시작하세요.
+3. 일반 원근 투시로 구도를 잡고 **FORM Studio 도구 모음의 카메라 버튼**을 한 번 누르세요. 메뉴의 **확장 프로그램 → FORM · 현재 구도 AI 실사화**도 같습니다. 임시 SKP 복사본으로 렌더하고 AI 처리 후 전후 비교를 엽니다. PNG 저장을 누르세요.
 
-[Windows RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.rbz) · [Mac RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.rbz)
+조명·재질을 직접 지정하려면 **확장 프로그램 → FORM Studio**에서 설정하세요. 설치가 끝난 컴퓨터에서는 로컬 AI가 자동 선택됩니다. AI 추론에는 시간이 걸리며 CPU만 있으면 특히 느릴 수 있습니다. [설치 및 문제 해결](CLI.md)
 
-Blender를 먼저 준비한 뒤 SketchUp 확장 관리자에서 RBZ를 선택하세요. 일반 원근 투시에서 확장 프로그램 → FORM Studio를 열어 현재 구도를 렌더합니다. 서명 전 실험판입니다. 보안 정책이 차단하면 독립 ZIP을 사용하세요.
+### SketchUp 없이 사용하기
+
+Windows는 **form.cmd**, Apple Silicon Mac은 Blender 5.2를 설치하고 **form.command**를 엽니다. SKP 선택 → 바닥 더블클릭 → WASD 이동 → 시점 고정 → Studio → 로컬 AI 선택 → 렌더 PNG + 프롬프트. AI 없이 Cycles만 사용해도 됩니다. 실행 창에서 Q와 Enter로 종료하세요.
+
+ZIP에 운영체제별 확장이 들어 있습니다. 이미 엔진이 준비돼 있다면 [Windows RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.rbz) 또는 [Mac RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.rbz)만 받으세요. 서명 전 실험판입니다. 보안 정책이 차단하면 독립 ZIP을 사용하세요.
 
 **한계** 실제 SketchUp 안의 동작과 Windows GPU별 성능은 검증 전입니다. 재질명으로 인식한 표지 영역은 로컬 AI 적용 후 복원합니다. 임의의 SKP에서 모든 글자, 가시성, 텍스처 및 조명 재현은 보장하지 않습니다. 보존이 중요하면 원본과 꼭 비교하세요. 신뢰할 수 있는 SKP만 여세요.
 

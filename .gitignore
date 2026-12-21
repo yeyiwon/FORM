@@ -45,3 +45,6 @@
 !/ai_check.py
 !/Install-AI.cmd
 !/.github/workflows/windows-ai.yml
+!/sketchup/form_studio/camera16.png
+!/sketchup/form_studio/camera32.png
+!/tests/ai_smoke.py
