@@ -1,4 +1,4 @@
-# FORM Studio CLI 0.2.3 alpha
+# FORM Studio CLI 0.2.4 alpha
 
 **설치** Windows x64는 form.cmd를 열고 Y를 누르면 공식 Blender 5.2.6 ZIP(약 406 MB)을 내려받아 SHA-256을 확인하고 사용자 폴더에 풉니다. 시스템 설치나 관리자 권한은 필요 없습니다. Mac은 무료 Blender 5.2를 먼저 설치하세요. [Blender 다운로드](https://www.blender.org/download/). Windows x64 또는 Apple Silicon에 맞는 ZIP 전체를 풀고 vendor 폴더를 유지하세요. Python, Node, API 키를 따로 설치할 필요가 없습니다. 별도로 설치한 Blender를 사용한다면 FORM_BLENDER 환경 변수를 해당 실행 파일의 절대 경로로 지정하세요. Windows는 기본 설치 폴더, Mac은 응용 프로그램의 Blender.app을 찾습니다. macOS에서 보안 경고가 나오면 우회하지 마세요.
 
