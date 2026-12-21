@@ -1,8 +1,19 @@
-# FORM Studio · 0.3.0 alpha
+# FORM Studio · 0.4.0 alpha
 
 **[Windows x64 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip)** · **[Apple Silicon Mac 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip)** · [릴리스와 체크섬](https://github.com/yeyiwon/FORM/releases/latest)
 
 자기 SKP를 열고 공간을 둘러본 뒤 시점을 고정해 로컬에서 렌더합니다. 결과 ZIP에는 PNG, 카메라와 편집 프롬프트가 들어갑니다. 유료 API 키가 필요 없습니다.
+
+### Windows PowerShell · 4K와 8K
+
+전체 ZIP을 풀고 FORM 폴더에서 설치 후 실행합니다. [CLI 명령과 카메라 고정](CLI.md)
+
+```powershell
+.\Install-AI.cmd
+.\form.cmd render "C:\Models\library.skp" --photo-ai --size 4k -o ".\result"
+```
+
+8K는 --size 8k로 변경하고 새 폴더를 지정합니다. 긴 변 7680 기준이며 최대 4천만 픽셀입니다. 생성형 AI가 처리한 표면 변화는 출력 해상도의 원본 위에 합성합니다.
 
 ### Windows에서 SketchUp으로 한 번에 렌더하기
 

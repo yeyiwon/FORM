@@ -48,3 +48,8 @@
 !/sketchup/form_studio/camera16.png
 !/sketchup/form_studio/camera32.png
 !/tests/ai_smoke.py
+!/photo_worker.py
+!/surfaces/
+!/surfaces/diff.jpg
+!/surfaces/nor_gl.jpg
+!/surfaces/rough.jpg

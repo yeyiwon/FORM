@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
             str(scene),
             "--camera",
             str(pose),
-            "--ai",
+            "--photo-ai" if "--photo-ai" in sys.argv else "--ai",
             "--prompt",
             "natural oak",
             "-o",
@@ -59,6 +59,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads((out / "camera.json").read_text()) == camera
     report = json.loads((out / "report.json").read_text())
     assert "SDXL" in report["ai"]
+    if "--photo-ai" in sys.argv:
+        assert report["tiles"] == 1 and report["changed_locked_pixels"] == 0
+        assert report["changed_pixels"] > 0
+        assert (out / "before.png").exists() and (out / "tiles.json").exists()
+        print("PASS high-resolution pipeline smoke test", report["changed_pixels"])
     assert "natural oak" in (out / "prompt.txt").read_text(encoding="utf-8")
     with Image.open(out / "render.png") as im:
         assert im.size == (256, 192) and len(im.convert("L").getcolors()) > 5

@@ -18,7 +18,7 @@ jobs:
       - name: Download public Studio release
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.3.0/FORM-Windows-x64.zip" -o release.zip
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.0/FORM-Windows-x64.zip" -o release.zip
           if ($LASTEXITCODE) { throw 'Download failed' }
           if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
           Expand-Archive release.zip -DestinationPath 'test folder'
@@ -33,3 +33,5 @@ jobs:
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
           & $py -EsB ../../tests/ai_smoke.py
           if ($LASTEXITCODE) { throw 'AI render failed' }
+          & $py -EsB ../../tests/ai_smoke.py --photo-ai
+          if ($LASTEXITCODE) { throw 'Photo AI render failed' }

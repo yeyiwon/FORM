@@ -29,6 +29,10 @@ def verify(path):
             for name in (
                 "ai-files.json",
                 "ai_worker.py",
+                "photo_worker.py",
+                "surfaces/diff.jpg",
+                "surfaces/nor_gl.jpg",
+                "surfaces/rough.jpg",
                 "ai_check.py",
                 "setup_ai.py",
                 "studio_cli.py",

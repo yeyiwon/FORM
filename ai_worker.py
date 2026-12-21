@@ -67,10 +67,9 @@ def dimensions(raw):
     return (w, h), tuple(max(64, round(s * scale / 8) * 8) for s in (w, h))
 
 
-def generate(src, dst, style):
+def load_pipeline():
     mode = "auto"
-    import torch, cv2, numpy as np
-    from PIL import Image
+    import torch
     from diffusers import ControlNetModel, StableDiffusionXLControlNetImg2ImgPipeline
 
     device = (
@@ -116,6 +115,14 @@ def generate(src, dst, style):
             pipe.enable_attention_slicing()
     print("Running local SDXL + ControlNet", flush=True)
 
+    return pipe
+
+
+def generate(src, dst, style):
+    import torch, cv2, numpy as np
+    from PIL import Image
+
+    pipe = load_pipeline()
     native, size = dimensions(Path(src).read_bytes())
     im = Image.open(src).convert("RGB").resize(size, Image.Resampling.LANCZOS)
     gray = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2GRAY)

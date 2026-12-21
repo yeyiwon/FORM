@@ -60,10 +60,13 @@ def auto_camera(job):
     )
 
 
-def validate(camera):
+def validate(camera, high_res=False):
     w, h, s = [camera[k] for k in ("width", "height", "samples")]
     if not all(type(x) is int for x in (w, h, s)) or not (
-        64 <= w <= 4096 and 64 <= h <= 4096 and w * h <= 8500000 and 1 <= s <= 128
+        64 <= min(w, h)
+        and max(w, h) <= (7680 if high_res else 4096)
+        and w * h <= (40000000 if high_res else 8500000)
+        and 1 <= s <= 128
     ):
         raise ValueError("Invalid size or sample count")
     for key in ("forward", "right", "eye"):
@@ -84,14 +87,15 @@ def validate(camera):
         raise ValueError("Invalid lighting or lens")
 
 
-def finish(job, reference=None):
+def finish(job, reference=None, photo_ai=False):
     report = json.loads((job / "report.json").read_text())
     photo = Image.open(job / "render.png").convert("RGB")
     mask = None
     if (job / "ink.png").exists():
         ink = Image.open(job / "ink.png").convert("RGBA")
         mask = ink.getchannel("A")
-        photo.paste(ink.convert("RGB"), mask=mask)
+        if not photo_ai:
+            photo.paste(ink.convert("RGB"), mask=mask)
         report["print_pixels"] = int(np.count_nonzero(np.asarray(mask)))
     if reference:
         plate, coverage = reference
@@ -115,8 +119,8 @@ def finish(job, reference=None):
     return buf.getvalue(), report
 
 
-def run(job, camera, reference=None):
-    validate(camera)
+def run(job, camera, reference=None, photo_ai=False):
+    validate(camera, photo_ai)
     for name in ("render.png", "ink.png", "report.json"):
         if (job / name).exists():
             raise FileExistsError("Job directory must be fresh")
@@ -133,8 +137,22 @@ def run(job, camera, reference=None):
         "--",
         str(job),
     ]
-    subprocess.run(command, stdin=subprocess.DEVNULL, check=True, timeout=1800)
-    return finish(job, reference)
+    if photo_ai:
+        command.append("--studio-photo")
+    subprocess.run(
+        command,
+        stdin=subprocess.DEVNULL,
+        check=True,
+        timeout=14400 if photo_ai else 1800,
+    )
+    if photo_ai:
+        subprocess.run(
+            command + ["--source-passes"],
+            stdin=subprocess.DEVNULL,
+            check=True,
+            timeout=1800,
+        )
+    return finish(job, reference, photo_ai)
 
 
 def render_browser(glb, camera):
@@ -179,6 +197,14 @@ def main(convert):
     p.add_argument(
         "--ai", action="store_true", help="Use installed offline SDXL and ControlNet"
     )
+    p.add_argument(
+        "--photo-ai",
+        action="store_true",
+        help="Generate offline SDXL tiles with native surface and edge locks",
+    )
+    p.add_argument(
+        "--size", choices=["4k", "8k"], help="Photo AI long edge; retain aspect ratio"
+    )
     p.add_argument("--prompt", default="", help="Material and mood instructions")
     p.add_argument(
         "--lock-detail",
@@ -194,6 +220,14 @@ def main(convert):
         return
     from mesh import bake
 
+    if opts.size and not opts.photo_ai:
+        parser.error("--size requires --photo-ai")
+    if opts.photo_ai and (opts.ai or opts.lock_detail or opts.protect):
+        parser.error(
+            "--photo-ai uses built-in artwork protection; use --ai for legacy reference modes"
+        )
+    if opts.photo_ai:
+        ai_runtime()
     if opts.output.exists():
         parser.error("Choose a new output directory")
     if opts.lock_detail and not opts.protect:
@@ -221,11 +255,23 @@ def main(convert):
             cam["samples"] = opts.samples
         if opts.cpu:
             cam["device"] = "cpu"
-        png, report = run(job, cam, opts.protect)
+        if opts.size:
+            validate(cam, True)
+            scale = (7680 if opts.size == "8k" else 3840) / max(
+                cam["width"], cam["height"]
+            )
+            for key in ("width", "height"):
+                cam[key] = round(cam[key] * scale)
+        png, report = run(job, cam, opts.protect, opts.photo_ai)
+        if opts.photo_ai:
+            png = photo_finish(job, png, report, opts.prompt)
         if opts.ai or opts.lock_detail:
             png = polish(job, png, report, opts)
         out = opts.output
         out.mkdir(parents=True, exist_ok=False)
+        if opts.photo_ai:
+            shutil.copyfile(job / "base.png", out / "before.png")
+            shutil.copyfile(job / "tiles.json", out / "tiles.json")
         (out / "render.png").write_bytes(png)
         (out / "report.json").write_text(json.dumps(report, indent=2))
         shutil.copy(job / "camera.json", out)
@@ -238,35 +284,54 @@ def main(convert):
         print("Saved", out, report)
 
 
+def ai_runtime():
+    home = Path(os.environ.get("FORM_AI_HOME", Path.home() / ".form-local" / "sdxl-v1"))
+    exe = home / ("env/Scripts/python.exe" if os.name == "nt" else "env/bin/python")
+    if not exe.is_file() or not all((home / p).is_dir() for p in ("base", "edge")):
+        raise ValueError(
+            "Existing SDXL/ControlNet environment required. Set FORM_AI_HOME."
+        )
+    env = dict(
+        os.environ,
+        HF_HUB_OFFLINE="1",
+        TRANSFORMERS_OFFLINE="1",
+        HF_HUB_DISABLE_TELEMETRY="1",
+        PYTORCH_ENABLE_MPS_FALLBACK="1",
+    )
+    for k in (
+        "PYTHONHOME",
+        "PYTHONPATH",
+        "HF_TOKEN",
+        "OPENAI_API_KEY",
+        "HF_ENDPOINT",
+    ):
+        env.pop(k, None)
+    return home, exe, env
+
+
+def photo_finish(job, png, report, prompt):
+    home, exe, env = ai_runtime()
+    (job / "base.png").write_bytes(png)
+    (job / "style.txt").write_text(prompt, encoding="utf-8")
+    for phase in ("infer", "compose"):
+        subprocess.run(
+            [exe, "-EsB", ROOT / "photo_worker.py", home, phase, job],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            check=True,
+            timeout=10800,
+        )
+    report.update(json.loads((job / "photo.json").read_text()))
+    return (job / "detail.png").read_bytes()
+
+
 def polish(job, png, report, opts):
     original = Image.open(io.BytesIO(png)).convert("RGB")
     result = original
     if opts.ai:
-        home = Path(
-            os.environ.get("FORM_AI_HOME", Path.home() / ".form-local" / "sdxl-v1")
-        )
-        exe = home / ("env/Scripts/python.exe" if os.name == "nt" else "env/bin/python")
-        if not exe.is_file() or not all((home / p).is_dir() for p in ("base", "edge")):
-            raise ValueError(
-                "Existing SDXL/ControlNet environment required. Set FORM_AI_HOME."
-            )
+        home, exe, env = ai_runtime()
         (job / "source.png").write_bytes(png)
         (job / "style.txt").write_text(opts.prompt, encoding="utf-8")
-        env = dict(
-            os.environ,
-            HF_HUB_OFFLINE="1",
-            TRANSFORMERS_OFFLINE="1",
-            HF_HUB_DISABLE_TELEMETRY="1",
-            PYTORCH_ENABLE_MPS_FALLBACK="1",
-        )
-        for k in (
-            "PYTHONHOME",
-            "PYTHONPATH",
-            "HF_TOKEN",
-            "OPENAI_API_KEY",
-            "HF_ENDPOINT",
-        ):
-            env.pop(k, None)
         subprocess.run(
             [
                 str(exe),
