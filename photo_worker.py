@@ -84,10 +84,14 @@ def synthesize(pipe, job):
                 generator=torch.Generator(device="cpu").manual_seed(seed),
                 **opts,
             ).images[0]
-        if np.asarray(out).std() < 3:
-            raise RuntimeError("Blank SDXL output")
+        # A uniform sky or wall can collapse to a flat color. A zero delta
+        # keeps the physical plate and fades smoothly into a good neighbor.
+        fallback = bool(np.asarray(out.convert("L")).std() < 3)
+        if fallback:
+            print("Keeping physical tile", i + 1, flush=True)
+            out = tile
         out.save(job / f"tile-{i}.png")
-        settings.append(dict(seed=seed, box=box, **opts))
+        settings.append(dict(seed=seed, box=box, preserved=fallback, **opts))
     (job / "tiles.json").write_text(json.dumps(settings, indent=2))
 
 
@@ -212,8 +216,11 @@ def composite(job):
     changed = (saved != base).any(2)
     if changed[hard].any():
         raise ValueError("Boundary or print changed")
+    settings = json.loads((job / "tiles.json").read_text())
+    preserved = sum(bool(t.get("preserved")) for t in settings)
     stats = {
-        "ai": "offline SDXL + ControlNet Canny",
+        "ai": "offline SDXL + ControlNet Canny" if changed.any() else "Cycles (no AI changes)",
+        "preserved_tiles": preserved,
         "size": [w, h],
         "synthesis_size": [W, H],
         "tiles": len(boxes),

@@ -44,13 +44,16 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def headers_for(self, n, mime):
+    def headers_for(self, n, mime, metadata=None):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(n))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Scene", session["id"])
+        if metadata and "preserved_tiles" in metadata:
+            self.send_header("X-Original-Tiles", str(metadata["preserved_tiles"]))
+            self.send_header("X-AI-Changes", str(metadata["changed_pixels"]))
         self.end_headers()
 
     def do_GET(self):
@@ -90,8 +93,9 @@ class Handler(BaseHTTPRequestHandler):
                     if vendor.is_dir() or camera.get("engine") == "cycles":
                         from studio_cli import render_browser
 
-                        png = render_browser(folder / "source.glb", camera)
-                        self.headers_for(len(png), "image/png")
+                        metadata = {}
+                        png = render_browser(folder / "source.glb", camera, metadata)
+                        self.headers_for(len(png), "image/png", metadata)
                         self.wfile.write(png)
                         return
                     work = folder / "work"

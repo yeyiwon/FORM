@@ -19,7 +19,7 @@ jobs:
         run: |
           Get-PSDrive C
           Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
-          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Windows-x64.zip" -o FORM-Windows-x64.zip
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Windows-x64.zip" -o FORM-Windows-x64.zip
           if ($LASTEXITCODE) { throw 'Download failed' }
           ./windows/build.ps1
       - name: First launch, offline AI, viewer and repeat launch
@@ -34,6 +34,8 @@ jobs:
             $p = Start-Process $exe -ArgumentList '--self-test' -WorkingDirectory $dir.FullName -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
             Get-Content $out
             if ($p.ExitCode -ne 0) { Get-Content $err -Tail 18; throw "Launch failed ($n)" }
+            if (!(Select-String -Path $out -SimpleMatch "PASS FORM window" -Quiet)) { throw 'Unexpected viewer test output' }
+            if ($n -eq 2 -and !(Select-String -Path $out -SimpleMatch "PASS reuse verified weights" -Quiet)) { throw 'Runtime did not reuse AI installation' }
             if (!(Test-Path $ready)) { throw 'Missing AI verification' }
             if ($n -eq 1) { $stamp=(Get-Item $ready).LastWriteTimeUtc }
             if ((Get-Item $ready).LastWriteTimeUtc -ne $stamp) { throw 'Unnecessary reinstall' }
@@ -42,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $test = (Resolve-Path tests/smoke.py).Path
-          Set-Location "$env:LOCALAPPDATA/FORM/Studio-0.4.2/FORM"
+          Set-Location "$env:LOCALAPPDATA/FORM/Studio-0.4.3/FORM"
           $env:FORM_BLENDER="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\blender.exe"
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
           $env:FORM_TEST_PHOTO='1'

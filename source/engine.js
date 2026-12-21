@@ -411,7 +411,12 @@ $('render').onclick = async () => {
     a.href = URL.createObjectURL(zip)
     a.hidden = false
     a.click()
-    say('완료 · ZIP에서 render.png와 prompt.txt를 확인하세요')
+    const preserved = Number(res.headers.get('X-Original-Tiles'))
+    if (res.headers.get('X-AI-Changes') === '0')
+      say('AI 변경 없이 원본 물리 렌더를 ZIP으로 저장했습니다')
+    else if (preserved)
+      say('저장 완료 · AI 결과가 단색인 ' + preserved + '개 구역은 원본 렌더를 유지했습니다')
+    else say('완료 · ZIP에서 render.png와 prompt.txt를 확인하세요')
   } catch (err) {
     say(err.message)
   } finally {

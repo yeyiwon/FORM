@@ -13,12 +13,12 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("FORM Studio")]
-[assembly: AssemblyVersion("0.4.2.0")]
+[assembly: AssemblyVersion("0.4.3.0")]
 
 sealed class Studio : Form
 {
     static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FORM");
-    static readonly string Install = Path.Combine(Home, "Studio-0.4.2");
+    static readonly string Install = Path.Combine(Home, "Studio-0.4.3");
     static readonly string App = Path.Combine(Install, "FORM");
     static readonly string SystemDir = Environment.SystemDirectory;
     static readonly Regex Endpoint = new Regex(@"^http://127\.0\.0\.1:[0-9]{1,5}/[a-f0-9]{48}$");
@@ -62,7 +62,7 @@ sealed class Studio : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        var brand = new Label { Text = "FORM    /    STUDIO                                      0.4.2    ·    LOCAL AI", ForeColor = Color.FromArgb(42, 95, 81) };
+        var brand = new Label { Text = "FORM    /    STUDIO                                      0.4.3    ·    LOCAL AI", ForeColor = Color.FromArgb(42, 95, 81) };
         brand.SetBounds(26, 22, 510, 26);
         title.Font = new Font(Font.FontFamily, 15f, FontStyle.Bold);
         title.SetBounds(24, 60, 520, 40);
@@ -83,6 +83,7 @@ sealed class Studio : Form
     void Display(string heading, string message, int percent)
     {
         if (closing) return;
+        if (test) Console.WriteLine(heading);
         BeginInvoke((Action)delegate {
             title.Text = heading;
             note.Text = message;
@@ -140,7 +141,7 @@ sealed class Studio : Form
                 if (line.Contains("mismatch") || line.Contains("unexpected contents")) errorHint = "다운로드 파일의 무결성을 확인할 수 없습니다. 원본 파일은 보존했습니다.";
                 if (line.Contains("unmanaged folder")) errorHint = "기존 사용자 지정 AI 폴더가 있어 덮어쓰지 않았습니다.";
                 if (line.Contains("curl:")) errorHint = "파일 다운로드에 실패했습니다. 인터넷 연결과 디스크 공간을 확인하세요.";
-                if (test && line.Length > 0 && !line.Contains("http")) Console.Error.WriteLine(line);
+                if (test && line.Length > 0 && !line.Contains("http") && !line.Contains("%")) Console.Error.WriteLine(line);
             };
             if (closing) return;
             proc.Start();

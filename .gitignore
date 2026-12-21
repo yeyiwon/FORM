@@ -56,3 +56,4 @@
 !/windows/
 !/windows/Setup.cs
 !/windows/build.ps1
+!/tests/photo_fallback.py

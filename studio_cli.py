@@ -155,7 +155,7 @@ def run(job, camera, reference=None, photo_ai=False):
     return finish(job, reference, photo_ai)
 
 
-def render_browser(glb, camera):
+def render_browser(glb, camera, metadata=None):
     from mesh import bake
 
     with tempfile.TemporaryDirectory() as d:
@@ -172,7 +172,10 @@ def render_browser(glb, camera):
             ai_runtime()
         png, report = run(job, camera, photo_ai=photo)
         if photo:
-            return photo_finish(job, png, report, prompt)
+            output = photo_finish(job, png, report, prompt)
+            if metadata is not None:
+                metadata.update(report)
+            return output
         if ai is True:
             return polish(
                 job,

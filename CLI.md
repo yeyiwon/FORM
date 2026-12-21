@@ -1,12 +1,12 @@
 ## Windows에서 바로 시작
 
-[FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.
+[FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.
 
 아래는 터미널을 직접 사용하고 싶은 경우에만 필요합니다.
 
 ## 고해상도 로컬 생성형 AI · CLI
 
-Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
+Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.3/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
 
 ```powershell
 .\Install-AI.cmd
@@ -29,7 +29,7 @@ Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0
 - Cycles는 출력 해상도로 계산합니다. SDXL은 긴 변 최대 2160의 작업 영상에서 최대 네 영역을 겹쳐 생성합니다. 원본에 생성된 조명과 표면 차이를 적용하며, 영상 재질과 깊이 경계, 강한 윤곽을 보호합니다. 모든 이미지 텍스처를 보수적으로 가리므로 일부 목재·벽면도 그대로 남습니다. 기하 문자, 투명 재질과 작은 글자의 완전 보존은 보장되지 않습니다. 저장된 전후 이미지를 꼭 확인하세요.
 - 임의의 SKP에 적용하는 범용 설정입니다. 검증 도서관만의 개별 판재·잎 좌표와 사유 배경은 포함하지 않습니다. 목재 지도는 [Poly Haven Wood Table 001](https://polyhaven.com/a/wood_table_001)의 [CC0](https://polyhaven.com/license) 자료입니다.
 
-# FORM Studio CLI 0.4.2 alpha
+# FORM Studio CLI 0.4.3 alpha
 
 **기본 Cycles 설치** Windows x64는 form.cmd를 열고 Y를 누르면 공식 Blender 5.2.6 ZIP(약 406 MB)을 내려받아 SHA-256을 확인하고 사용자 폴더에 풉니다. 시스템 설치나 관리자 권한은 필요 없습니다. Mac은 무료 Blender 5.2를 먼저 설치하세요. [Blender 다운로드](https://www.blender.org/download/). Windows x64 또는 Apple Silicon에 맞는 ZIP 전체를 풀고 vendor 폴더를 유지하세요. Python, Node, API 키를 따로 설치할 필요가 없습니다. 별도로 설치한 Blender를 사용한다면 FORM_BLENDER 환경 변수를 해당 실행 파일의 절대 경로로 지정하세요. Windows는 기본 설치 폴더, Mac은 응용 프로그램의 Blender.app을 찾습니다. macOS에서 보안 경고가 나오면 우회하지 마세요.
 
