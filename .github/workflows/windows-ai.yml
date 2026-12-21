@@ -18,7 +18,7 @@ jobs:
       - name: Download public Studio release
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.0/FORM-Windows-x64.zip" -o release.zip
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.1/FORM-Windows-x64.zip" -o release.zip
           if ($LASTEXITCODE) { throw 'Download failed' }
           if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
           Expand-Archive release.zip -DestinationPath 'test folder'

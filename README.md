@@ -1,4 +1,4 @@
-# FORM Studio · 0.4.0 alpha
+# FORM Studio · 0.4.1 alpha
 
 **[Windows x64 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip)** · **[Apple Silicon Mac 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip)** · [릴리스와 체크섬](https://github.com/yeyiwon/FORM/releases/latest)
 

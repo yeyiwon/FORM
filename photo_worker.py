@@ -1,6 +1,7 @@
 """Offline SDXL lighting and surface synthesis for high-resolution Cycles plates."""
 
 import json
+import re
 import sys
 from pathlib import Path
 import cv2
@@ -160,6 +161,31 @@ def composite(job):
     if weights.min() <= 0:
         raise ValueError("Incomplete overlap")
     delta = acc / weights[:, :, None]
+    # A diffusion model sometimes invents grout lines. Keep the native floor
+    # texture and use only broad, same-material illumination on hard flooring.
+    materials = json.loads((job / "materials.json").read_text(encoding="utf8"))
+    is_floor = np.array(
+        [False]
+        + [
+            bool(re.search(r"floor|tile|porcelain|바닥|타일|마루", m["name"], re.I))
+            for m in materials
+        ]
+    )
+    floor = is_floor[ids]
+    coarse = None
+    if floor.any():
+        scale = (max(1, W // 6), max(1, H // 6))
+        support = cv2.resize(floor.astype("f"), scale, interpolation=cv2.INTER_AREA)
+        weighted = (
+            cv2.resize(delta, scale, interpolation=cv2.INTER_AREA) * support[:, :, None]
+        )
+        blurred = cv2.GaussianBlur(weighted, (0, 0), 5)
+        density = cv2.GaussianBlur(support, (0, 0), 5)
+        coarse = cv2.resize(
+            blurred / np.maximum(density[:, :, None], 0.12),
+            (W, H),
+            interpolation=cv2.INTER_LINEAR,
+        )
     result = base.copy()
     # Bound native memory use. Global pixel centres stay identical across bands.
     map_x = (np.arange(w, dtype="f") + 0.5) * (W / w) - 0.5
@@ -170,6 +196,12 @@ def composite(job):
         change = cv2.remap(
             delta, u, v, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
         )
+        if coarse is not None and floor[top:bot].any():
+            light = cv2.remap(
+                coarse, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+            )
+            select = floor[top:bot]
+            change[select] = np.clip(light[select], -18, 18)
         result[top:bot] = np.clip(
             np.rint(base[top:bot] + change * alpha[top:bot, :, None]), 0, 255
         ).astype("u1")
@@ -185,6 +217,7 @@ def composite(job):
         "size": [w, h],
         "synthesis_size": [W, H],
         "tiles": len(boxes),
+        "floor_pixels": int(floor.sum()),
         "protected_print_pixels": int(ink.sum()),
         "changed_print_pixels": int(changed[ink].sum()),
         "locked_pixels": int(hard.sum()),
