@@ -27,10 +27,11 @@ export function promptFor(camera) {
     'Respect each existing finish, scale and grain direction. Refine microtexture only within existing material boundaries.',
   ].join('\n\n')
 }
-export function pack(png, camera, prompt='') {
+export function pack(png, camera, prompt='', report=null) {
   const bytes = zipSync(
     {
       'render.png': new Uint8Array(png),
+      ...(report ? { 'report.json': strToU8(JSON.stringify(report,null,2)) } : {}),
       'camera.json': strToU8(JSON.stringify(camera,null,2)),
       'prompt.txt': strToU8((prompt+'\n'+promptFor(camera)).trim()),
     },

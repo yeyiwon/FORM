@@ -437,7 +437,7 @@ $('render').onclick = async () => {
   try {
     const res = await fetch(location.href, {
       method: 'POST',
-      headers: { 'X-Local': '1', 'X-Frame': sceneId, 'X-Job': task.id },
+      headers: { 'X-Local': '1', 'X-Frame': sceneId, 'X-Job': task.id, 'X-With-Report': '1' },
       body: JSON.stringify({...camera,ai,photoAI,prompt}),
       signal: AbortSignal.timeout(photoAI ? 39000000 : 1900000),
     })
@@ -448,7 +448,13 @@ $('render').onclick = async () => {
           : ai ? 'Blender 5.2와 로컬 AI 환경을 확인하거나 로컬 AI를 끄고 다시 시도하세요.' : '렌더 실패 · Blender 5.2 설치, 모델 크기와 재질을 확인하세요',
       )
     task.finish('ZIP 저장 준비')
-    const zip = pack(await res.arrayBuffer(), camera,prompt)
+    const payload = new Uint8Array(await res.arrayBuffer())
+    const offset = Number(res.headers.get('X-Report-Length'))
+    const report = offset ? JSON.parse(new TextDecoder().decode(payload.subarray(0,offset))) : null
+    if (ai && (report?.verification?.projection !== 'PASS' ||
+        report?.verification?.pixel_locks !== 'PASS' || report?.verification?.contour_limit !== 'PASS'))
+      throw Error('원본 보존 검사를 확인할 수 없어 결과를 저장하지 않았습니다.')
+    const zip = pack(payload.subarray(offset), camera, prompt, report)
     clearDownload()
     const a = $('again')
     a.href = URL.createObjectURL(zip)

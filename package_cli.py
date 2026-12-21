@@ -15,6 +15,7 @@ def build(target, wheels, output):
         "studio.py",
         "ai_worker.py",
         "photo_worker.py",
+        "preservation.py",
         "surfaces/diff.jpg",
         "surfaces/rough.jpg",
         "surfaces/nor_gl.jpg",

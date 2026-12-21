@@ -57,9 +57,16 @@ with tempfile.TemporaryDirectory() as tmp:
     cache = cli.RenderCache(base)
 
     mask_hits = []
+
     def fake_run(job, camera, **kwargs):
         mask_hits.append((job / "surface.png").is_file())
-        for name in ("render.png", "report.json", "surface.png"):
+        for name in (
+            "render.png",
+            "report.json",
+            "surface.png",
+            "normal.png",
+            "ink.png",
+        ):
             (job / name).write_bytes(b"ok")
         return b"image", {}
 
@@ -136,7 +143,18 @@ def check_retry(half, fail_again=False):
             if len(calls) == 1 or fail_again:
                 raise cli.subprocess.CalledProcessError(7, command)
         else:
-            (job / "photo.json").write_text("{}")
+            (job / "photo.json").write_text(
+                cli.json.dumps(
+                    dict(
+                        verification=dict(
+                            projection="PASS", pixel_locks="PASS", contour_limit="PASS"
+                        ),
+                        changed_locked_pixels=0,
+                        changed_print_pixels=0,
+                        changed_artwork_pixels=0,
+                    )
+                )
+            )
             (job / "detail.png").write_bytes(b"image")
 
     with (

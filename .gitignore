@@ -49,6 +49,7 @@
 !/sketchup/form_studio/camera32.png
 !/tests/ai_smoke.py
 !/photo_worker.py
+!/preservation.py
 !/surfaces/
 !/surfaces/diff.jpg
 !/surfaces/nor_gl.jpg
@@ -67,3 +68,6 @@
 !/form_memory.py
 !/tests/visibility.py
 !/tests/progress.py
+
+!/tests/test_preservation.py
+!/tests/audit_photo.py

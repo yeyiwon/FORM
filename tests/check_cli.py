@@ -38,6 +38,7 @@ def verify(path):
                 "ai-files.json",
                 "ai_worker.py",
                 "photo_worker.py",
+                "preservation.py",
                 "surfaces/diff.jpg",
                 "surfaces/nor_gl.jpg",
                 "surfaces/rough.jpg",

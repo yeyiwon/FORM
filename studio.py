@@ -23,7 +23,7 @@ surfaces = Path(__file__).parent / "surfaces"
 scene.cycles.samples = cam["samples"]
 if photo:
     # Reuse the acceleration structure across the photo, artwork and depth
-    # renders. All three passes use exactly the same mesh and camera.
+    # renders. All passes use exactly the same mesh and camera.
     scene.render.use_persistent_data = True
     scene.render.image_settings.compression = 15
     scene.cycles.pixel_filter_type = "BLACKMAN_HARRIS"
@@ -104,7 +104,7 @@ if photo:
     )
     bg.inputs[0].default_value = (0.66, 0.82, 1, 1)
     bg.inputs[1].default_value = (5.2 if interior else 6.1) * cam["day"]
-    scene.view_settings.exposure -= 0.12
+    scene.view_settings.exposure -= 0.25 if interior else 0.12
 tri = np.memmap(job / "tri2", dtype="<f4", mode="r").reshape(-1, 16)
 
 
@@ -115,7 +115,7 @@ def painted_faces(tri, materials):
     ids = tri[:, 15].astype(np.int32)
     candidates = np.where(blank[ids])[0]
     if not len(candidates):
-        return tri
+        return slice(None)
 
     def keys(rows):
         p = rows[:, :9].copy().reshape(-1, 3, 3)
@@ -134,14 +134,30 @@ def painted_faces(tri, materials):
         found[idx[targets[idx] == k]] = True
     keep = np.ones(len(tri), bool)
     keep[candidates] = ~found[np.searchsorted(targets, keys(tri[candidates]))]
-    return tri[keep]
+    return keep
 
 
 materials = json.loads((job / "materials.json").read_text())
 if interior:
     ceiling = np.memmap(job / "ceiling.tri", dtype="<f4", mode="r").reshape(-1, 16)
     tri = np.concatenate((tri, ceiling))
-tri = painted_faces(tri, materials)
+keep = painted_faces(tri, materials)
+if photo:
+    instances = json.loads((job / "instances.json").read_text())
+    rows = instances["placements"]
+    if not interior:
+        rows = rows[: instances["visible"]]
+    # Slot zero is the background. Overflow is explicitly uneditable.
+    object_ids = np.repeat(
+        np.minimum(np.arange(1, len(rows) + 1), 65535),
+        [item["triangles"] for item in rows],
+    )
+    if len(object_ids) != len(tri):
+        raise ValueError("Triangle to instance mapping lost")
+    object_ids = object_ids[keep].astype(np.float32) / 65535
+    del rows, instances
+tri = tri[keep]
+del keep
 mesh = bpy.data.meshes.new("Model")
 obj = add(bpy.data.objects.new("Model", mesh))
 n = len(tri)
@@ -152,6 +168,10 @@ mesh.loops.foreach_set("vertex_index", np.arange(n * 3, dtype=np.int32))
 mesh.polygons.add(n)
 mesh.polygons.foreach_set("loop_start", np.arange(0, n * 3, 3, dtype=np.int32))
 mesh.update(calc_edges=True)
+if photo:
+    attr = mesh.attributes.new("form_placement", "FLOAT", "FACE")
+    attr.data.foreach_set("value", object_ids)
+    del object_ids
 uv = tri[:, 9:15].copy().reshape(-1, 2)
 uv[:, 1] = 1 - uv[:, 1]
 panels = set()
@@ -187,6 +207,7 @@ def classify(name):
         ),
         ("light", "조명|발광|등기구|light panel|emissive|luminaire|lamp|led panel"),
         ("glass", "glass|유리"),
+        ("fabric", "fabric|linen|wool|upholstery|패브릭|직물|린넨"),
         ("wood", "birch|oak|wood|timber|maple|walnut|veneer|오크|자작|목재|나무|원목"),
         ("metal", "steel|aluminium|aluminum|metal|chrome|gold|brass|금속|스텐|골드"),
         ("tile", "tile|stone|marble|타일|석재|대리석"),
@@ -239,14 +260,14 @@ def detail(nodes, link, inp, kind, base):
         return node.outputs[0]
 
     if wood:
-        a = remap(grain, 0.04, 0.31, 0.57, 1.17)
-        gloss = remap(rough, 0.05, 0.95, 0.25, 0.54)
+        a = remap(grain, 0.04, 0.31, 0.75, 1.06)
+        gloss = remap(rough, 0.05, 0.95, 0.37, 0.57)
     elif kind == "ceiling":
         a = remap(grain, 0.25, 0.75, 0.55, 0.92)
         gloss = remap(rough, 0.2, 0.8, 0.58, 0.93)
     elif kind == "tile":
         a = remap(grain, 0.24, 0.76, 0.57, 0.72)
-        gloss = remap(rough, 0.2, 0.8, 0.12, 0.31)
+        gloss = remap(rough, 0.2, 0.8, 0.28, 0.48)
     else:
         a = remap(grain, 0.25, 0.75, 0.64, 0.76)
         gloss = remap(rough, 0.15, 0.85, 0.29, 0.42)
@@ -259,16 +280,12 @@ def detail(nodes, link, inp, kind, base):
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.32 if wood else 0.24
     bump.inputs["Distance"].default_value = {
-        "wood": 0.00036,
-        "ceiling": 0.00072,
-        "tile": 0.00022,
+        "wood": 0.00015,
+        "ceiling": 0.00025,
+        "tile": 0.0001,
     }.get(kind, 0.00012)
-    height = grain
-    if wood:
-        channels = nodes.new("ShaderNodeSeparateXYZ")
-        link(texture("nor_gl"), channels.inputs[0])
-        height = channels.outputs[0]
-    link(height, bump.inputs["Height"])
+    # A tangent-space normal's red channel is a slope, not a height map.
+    link(grain, bump.inputs["Height"])
     link(bump.outputs[0], inp["Normal"])
 
 
@@ -276,12 +293,6 @@ counts = {}
 for i, m in enumerate(materials):
     kind = classify(m["name"])
     counts[kind] = counts.get(kind, 0) + 1
-    if (
-        photo
-        and kind == "base"
-        and re.fullmatch("white|웜 화이트|백색", m["name"], re.I)
-    ):
-        kind = "lacquer"
     mat = bpy.data.materials.new(str(i))
     mesh.materials.append(mat)
     mat.use_nodes = True
@@ -289,14 +300,22 @@ for i, m in enumerate(materials):
     shader = nodes.get("Principled BSDF")
     inp = shader.inputs
     base = m["color"]
+    # Limit the diffuse energy of bright untextured white finishes. Keep
+    # source chromaticity and never treat a colour name as a gloss coating.
+    if photo and kind == "base" and not m["image"] and min(base[:3]) > 0.8:
+        scale = 0.68 / max(base[:3])
+        base = [x * scale for x in base[:3]] + [base[3]]
     inp["Base Color"].default_value = (*base[:3], 1)
     inp["Roughness"].default_value = {
         "wood": 0.44,
         "metal": 0.29,
-        "tile": 0.33,
+        "tile": 0.39,
         "ceiling": 0.87,
-        "print": 0.6,
+        "print": 0.64,
+        "fabric": 0.84,
     }.get(kind, 0.59)
+    if photo and kind == "fabric":
+        inp["Sheen Weight"].default_value = 0.18
     if m["image"]:
         tex = nodes.new("ShaderNodeTexImage")
         tex.image = bpy.data.images.load(str(job / m["image"]), check_existing=True)
@@ -315,7 +334,9 @@ for i, m in enumerate(materials):
             link(glass.outputs[0], mix.inputs[1])
             link(reflection.outputs[0], mix.inputs[2])
             link(mix.outputs[0], nodes.get("Material Output").inputs[0])
-    elif kind == "light":
+    elif kind == "light" and (
+        not photo or i in panels or re.search("emissive|발광", m["name"], re.I)
+    ):
         inp["Emission Color"].default_value = (1, 0.926, 0.81, 1)
         inp["Emission Strength"].default_value = (6.4 if photo else 9) * cam["lamps"]
         if i in panels:
@@ -346,28 +367,15 @@ for i, m in enumerate(materials):
                 "MINIMUM", margins[0], node_math("MULTIPLY", margins[1], 1.65)
             )
             ramp = nodes.new("ShaderNodeMapRange")
-            for j, val in enumerate((0.018, 0.035, 0, (5.2 if interior else 7.8) * cam["lamps"]), 1):
+            for j, val in enumerate(
+                (0.018, 0.035, 0, (4.85 if interior else 7.8) * cam["lamps"]), 1
+            ):
                 ramp.inputs[j].default_value = val
             link(border, ramp.inputs[0])
             link(ramp.outputs[0], inp["Emission Strength"])
             inp["Base Color"].default_value = (0.72, 0.71, 0.68, 1)
     elif kind == "metal":
-        inp["Metallic"].default_value = 0.83
-    elif (
-        photo
-        and not m["image"]
-        and base[1] > base[0] * 1.75
-        and base[1] > base[2] * 2.2
-        and base[1] > 0.1
-    ):
-        inp["Roughness"].default_value = 0.36
-        leaf = nodes.new("ShaderNodeBsdfTranslucent")
-        leaf.inputs[0].default_value = (*base[:3], 1)
-        mix = nodes.new("ShaderNodeMixShader")
-        mix.inputs[0].default_value = 0.24
-        link(shader.outputs[0], mix.inputs[1])
-        link(leaf.outputs[0], mix.inputs[2])
-        link(mix.outputs[0], nodes.get("Material Output").inputs[0])
+        inp["Metallic"].default_value = 1.0 if photo else 0.83
     elif photo and kind in ("wood", "tile", "ceiling", "lacquer") and not m["image"]:
         detail(nodes, link, inp, kind, base)
     elif kind in ("wood", "tile", "ceiling") and not m["image"]:
@@ -401,10 +409,10 @@ for i, m in enumerate(materials):
         # Modulate the existing material, never displace the underlying vertices.
         ao = nodes.new("ShaderNodeAmbientOcclusion")
         ao.samples = 4
-        ao.inputs["Distance"].default_value = 0.21 if photo else 0.34
+        ao.inputs["Distance"].default_value = 0.14 if photo else 0.34
         blend = nodes.new("ShaderNodeMixRGB")
         blend.blend_type = "MULTIPLY"
-        blend.inputs[0].default_value = 0.79 if photo else 0.58
+        blend.inputs[0].default_value = 0.59 if photo else 0.58
         if inp["Base Color"].is_linked:
             link(inp["Base Color"].links[0].from_socket, blend.inputs[1])
         else:
@@ -412,7 +420,7 @@ for i, m in enumerate(materials):
         link(ao.outputs["Color"], blend.inputs[2])
         link(blend.outputs[0], inp["Base Color"])
         if kind in ("wood", "lacquer"):
-            inp["Coat Weight"].default_value = 0.19
+            inp["Coat Weight"].default_value = 0.055 if kind == "wood" else 0.0
             inp["Coat Roughness"].default_value = 0.25
             bevel = nodes.new("ShaderNodeBevel")
             bevel.samples = 4
@@ -436,14 +444,12 @@ def reference_passes():
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 0
-    for mode in ("surface",):
-        scene.cycles.samples = 16 if mode == "albedo" else 1
-        scene.cycles.filter_width = 1.15 if mode == "albedo" else 0.04
-        scene.render.image_settings.color_depth = "16" if mode == "surface" else "8"
-        scene.view_settings.view_transform = "Standard" if mode == "albedo" else "Raw"
-        bg.inputs[0].default_value = (
-            (0.9, 0.9, 0.9, 1) if mode == "albedo" else (0, 0, 0, 1)
-        )
+    for mode in ("surface", "normal"):
+        scene.cycles.samples = 1
+        scene.cycles.filter_width = 0.04
+        scene.render.image_settings.color_depth = "16"
+        scene.view_settings.view_transform = "Raw"
+        bg.inputs[0].default_value = (0, 0, 0, 1)
         bg.inputs[1].default_value = 1
         world.node_tree.links.new(
             bg.outputs[0], world.node_tree.nodes.get("World Output").inputs[0]
@@ -451,18 +457,12 @@ def reference_passes():
         for idx, (m, mat) in enumerate(zip(materials, mesh.materials)):
             ns, connect = mat.node_tree.nodes, mat.node_tree.links.new
             target = ns.get("Material Output").inputs[0]
-            if classify(m["name"]) == "glass" or m["color"][3] < 0.4:
+            if m["color"][3] == 0:
                 connect(ns.new("ShaderNodeBsdfTransparent").outputs[0], target)
                 continue
             em = ns.new("ShaderNodeEmission")
             connect(em.outputs[0], target)
-            if mode == "albedo":
-                if m["image"]:
-                    tex = next(x for x in ns if x.type == "TEX_IMAGE")
-                    connect(tex.outputs[0], em.inputs[0])
-                else:
-                    em.inputs[0].default_value = m["color"]
-            elif mode == "normal":
+            if mode == "normal":
                 scale = ns.new("ShaderNodeVectorMath")
                 scale.operation = "MULTIPLY_ADD"
                 scale.inputs[1].default_value = (0.5,) * 3
@@ -474,9 +474,11 @@ def reference_passes():
                 connect(scale.outputs[0], em.inputs[0])
             else:
                 data = ns.new("ShaderNodeCombineXYZ")
-                # 16-bit PNG: red=material slot + 1; green=depth (mm); blue=has texture.
+                # 16-bit PNG: red=material slot + 1; green=depth (mm); blue=placement index.
                 data.inputs[0].default_value = (idx + 1) / 65535
-                data.inputs[2].default_value = float(bool(m["image"]))
+                source = ns.new("ShaderNodeAttribute")
+                source.attribute_name = "form_placement"
+                connect(source.outputs["Fac"], data.inputs[2])
                 scale = ns.new("ShaderNodeMath")
                 scale.operation = "MULTIPLY"
                 scale.inputs[1].default_value = 1000 / 65535
@@ -496,8 +498,32 @@ else:
     if "--ink-only" not in sys.argv:
         print("FORM_STAGE light", flush=True)
         bpy.ops.render.render(write_still=True)
+    actual = camera.matrix_world.copy()
+    projection = camera.calc_matrix_camera(
+        bpy.context.evaluated_depsgraph_get(), x=cam["width"], y=cam["height"]
+    )
+    calibration = dict(
+        world=[list(row) for row in actual],
+        projection=[list(row) for row in projection],
+        lens_mm=data.lens,
+        sensor_height_mm=data.sensor_height,
+        exposure_ev=scene.view_settings.exposure,
+        sun_power=sun.energy,
+        sun_angle=sun.angle,
+        sky_strength=bg.inputs[1].default_value,
+    )
     (job / "report.json").write_text(
-        json.dumps(dict(device=backend, triangles=n, materials=counts, interior_ceiling=interior), indent=2)
+        json.dumps(
+            dict(
+                device=backend,
+                triangles=n,
+                materials=counts,
+                interior_ceiling=interior,
+                calibration=calibration,
+                panels=sorted(panels),
+            ),
+            indent=2,
+        )
     )
 
     # A second, unlit pass protects legibility from denoising and tone mapping.

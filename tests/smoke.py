@@ -47,7 +47,11 @@ def run():
 
             def request(method, body=None, extra=None, path=url.path):
                 with closing(
-                    http.client.HTTPConnection(url.hostname, url.port, timeout=1800 if os.getenv("FORM_TEST_PHOTO") else 90)
+                    http.client.HTTPConnection(
+                        url.hostname,
+                        url.port,
+                        timeout=1800 if os.getenv("FORM_TEST_PHOTO") else 90,
+                    )
                 ) as conn:
                     conn.request(method, path, body, {**headers, **(extra or {})})
                     response = conn.getresponse()
@@ -88,7 +92,22 @@ def run():
                 and sum(bool(v) for v in im.convert("L").histogram()) > 5
             )
             if os.getenv("FORM_TEST_PHOTO"):
-                print("PASS browser SKP to local Photo AI to PNG", flush=True)
+                status, _, combined = request(
+                    "POST", frame, {"X-Frame": scene, "X-With-Report": "1"}
+                )
+                assert status == 200 and combined.endswith(png)
+                report = json.loads(combined[: -len(png)])
+                assert (
+                    report["verification"]["pixel_locks"] == "PASS" and report["reused"]
+                )
+                assert report["evidence"]["observed"]["camera"]["frame"] == [192, 128]
+                assert report["changed_pixels"] == 0, (
+                    "Unlabeled surfaces must remain unchanged"
+                )
+                print(
+                    "PASS SKP to protected PNG, unknown materials and cached report",
+                    flush=True,
+                )
             assert request("POST", data)[1] != scene
             assert request("POST", frame, {"X-Frame": scene})[0] == 409
             print("PASS SKP conversion, rendering, session isolation and invalid input")

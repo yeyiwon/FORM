@@ -76,16 +76,24 @@ def bake(path, out, studio=False):
                     stream.write(im.convert("RGB").tobytes())
 
     detached = []
+    placements = []
 
-    def visit(i, t, f):
+    def visit(i, t, f, names=()):
         n = scene["nodes"][i]
         t = np.einsum("ij,kj->ik", t, np.asarray(n["matrix"]).reshape(4, 4))
         if studio:
-            detached.extend((j, t) for j in n.get("extras", {}).get("formCeiling", []))
+            layer = n.get("extras", {}).get("formLayer")
+            if layer and layer not in names:
+                names = names + (layer,)
+            names = names + (n.get("name", ""),)
+            detached.extend(
+                (j, t, names) for j in n.get("extras", {}).get("formCeiling", [])
+            )
         for child in n.get("children", []):
-            visit(child, t, f)
+            visit(child, t, f, names)
         if "mesh" not in n:
             return
+        start = f.tell()
         for part in scene["meshes"][n["mesh"]]["primitives"]:
             m = part["material"]
             material = mats[m]
@@ -124,15 +132,27 @@ def bake(path, out, studio=False):
                 (faces.reshape(-1, 9), uv[ix].reshape(-1, 6), np.full(len(ix), m))
             ).astype("<f4").tofile(f)
 
+        if studio and f.tell() > start:
+            placements.append(
+                dict(node=i, names=names, triangles=(f.tell() - start) // 64)
+            )
+
     with (out / "tri2").open("wb") as f:
         visit(0, np.eye(4), f)
     if not (out / "tri2").stat().st_size:
         raise ValueError("empty")
 
+    visible = len(placements)
     if detached:
         with (out / "ceiling.tri").open("xb") as f:
-            for j, transform in detached:
-                visit(j, transform, f)
+            for j, transform, names in detached:
+                visit(j, transform, f, names)
+    if studio:
+        (out / "instances.json").write_text(
+            json.dumps(
+                dict(visible=visible, placements=placements), separators=(",", ":")
+            )
+        )
 
 
 def under_ceiling(job, camera):
@@ -143,7 +163,7 @@ def under_ceiling(job, camera):
     x, height, z = camera["eye"]
     rows = np.memmap(path, "<f4", "r").reshape(-1, 16)
     for i in range(0, len(rows), 65536):
-        pts = rows[i:i + 65536, :9].reshape(-1, 3, 3)
+        pts = rows[i : i + 65536, :9].reshape(-1, 3, 3)
         h = pts[:, :, 2]
         flat = pts[(h.min(axis=1) > height + 0.02) & (np.ptp(h, axis=1) < 0.001)]
         a, b, c = (flat[:, :, :2] - np.array([x, -z])).transpose(1, 0, 2)

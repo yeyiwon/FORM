@@ -154,6 +154,8 @@ def finish(job, reference=None, photo_ai=False):
         m = np.fromfile(coverage, dtype=np.uint8).reshape(photo.height, photo.width) > 0
         occupied = np.asarray(mask) > 0
         score = (occupied & m).sum() / max(1, (occupied | m).sum())
+        if photo_ai and (not occupied.any() or not np.array_equal(occupied, m)):
+            raise ValueError("Photo reference requires identical print coverage")
         if score < 0.90:
             raise ValueError("Reference print mask does not align")
         photo.paste(ref, mask=Image.fromarray(m))
@@ -170,7 +172,11 @@ def finish(job, reference=None, photo_ai=False):
 
 def run(job, camera, reference=None, photo_ai=False, progress=None):
     validate(camera, photo_ai)
-    for name in ("render.png", "ink.png", "report.json"):
+    if (job / "ink.png").exists() and not (
+        photo_ai and (job / "normal.png").is_file() and (job / "surface.png").is_file()
+    ):
+        raise FileExistsError("Incomplete mask cache")
+    for name in ("render.png", "report.json"):
         if (job / name).exists():
             raise FileExistsError("Job directory must be fresh")
     (job / "camera.json").write_text(json.dumps(camera, indent=2))
@@ -192,7 +198,7 @@ def run(job, camera, reference=None, photo_ai=False, progress=None):
 
     if under_ceiling(job, camera):
         command.append("--interior-ceiling")
-    if photo_ai and (job / "surface.png").is_file():
+    if photo_ai and (job / "surface.png").is_file() and (job / "normal.png").is_file():
         command.append("--reuse-masks")
     if progress:
         command[2:2] = ["--log", "render", "--log-level", "info"]
@@ -250,14 +256,20 @@ class RenderCache:
         # so changing only the light preset or exposure cannot affect them.
         if self.plate_key is None:
             return
+
         def projection(k):
             camera, ai, photo = json.loads(k)
             for name in ("day", "lamps", "ev"):
                 camera.pop(name, None)
             return camera, ai, photo
+
         if projection(key) != projection(self.plate_key):
             return
-        for name in ("ink.png", "surface.png"):
+        if not all(
+            (self.plate / name).is_file() for name in ("surface.png", "normal.png")
+        ):
+            return
+        for name in ("ink.png", "normal.png", "surface.png"):
             src = self.plate / name
             if src.exists():
                 shutil.copyfile(src, job / name)
@@ -267,7 +279,14 @@ class RenderCache:
         if self.plate.is_dir():
             shutil.rmtree(self.plate)
         self.plate.mkdir()
-        for name in ("render.png", "ink.png", "surface.png", "report.json"):
+        for name in (
+            "camera.json",
+            "render.png",
+            "ink.png",
+            "normal.png",
+            "surface.png",
+            "report.json",
+        ):
             if (job / name).exists():
                 (job / name).rename(self.plate / name)
         self.plate_key = key
@@ -275,12 +294,11 @@ class RenderCache:
 
 def render_browser(glb, camera, metadata=None, progress=None, cache=None):
     from mesh import bake
-    from types import SimpleNamespace
 
     camera = camera.copy()
     ai = camera.pop("ai", False) is True
     prompt = camera.pop("prompt", "")
-    photo = camera.pop("photoAI", False) is True
+    photo = camera.pop("photoAI", False) is True or ai
     if photo and not ai:
         raise ValueError("Photo mode requires local AI")
     validate(camera, photo)
@@ -317,18 +335,6 @@ def render_browser(glb, camera, metadata=None, progress=None, cache=None):
                 except OSError:
                     # A cache write failure must not discard a completed PNG.
                     cache.plate_key = None
-        elif ai:
-            if progress:
-                progress("model")
-            png = polish(
-                job,
-                png,
-                report,
-                SimpleNamespace(
-                    ai=True, prompt=prompt, protect=None, lock_detail=False
-                ),
-                progress,
-            )
         if cache:
             cache.result = (png, report)
             cache.result_key = result_key
@@ -381,10 +387,12 @@ def main(convert):
 
     if opts.size and not opts.photo_ai:
         parser.error("--size requires --photo-ai")
-    if opts.photo_ai and (opts.ai or opts.lock_detail or opts.protect):
+    if opts.photo_ai and (opts.ai or opts.lock_detail):
         parser.error(
-            "--photo-ai uses built-in artwork protection; use --ai for legacy reference modes"
+            "Choose --photo-ai alone or with --protect"
         )
+    if opts.ai and not opts.protect:
+        opts.ai, opts.photo_ai = False, True
     if opts.photo_ai:
         ai_runtime()
     if opts.output.exists():
@@ -430,7 +438,19 @@ def main(convert):
         out.mkdir(parents=True, exist_ok=False)
         if opts.photo_ai:
             shutil.copyfile(job / "base.png", out / "before.png")
-            shutil.copyfile(job / "tiles.json", out / "tiles.json")
+            if (job / "ink.png").is_file():
+                with Image.open(job / "ink.png") as ink:
+                    ink.getchannel("A").save(out / "coverage.png")
+                    (out / "coverage.raw").write_bytes(ink.getchannel("A").tobytes())
+            for name in (
+                "tiles.json",
+                "surface.png",
+                "normal.png",
+                "protected.png",
+                "instances.json",
+                "materials.json",
+            ):
+                shutil.copyfile(job / name, out / name)
         (out / "render.png").write_bytes(png)
         (out / "report.json").write_text(json.dumps(report, indent=2))
         shutil.copy(job / "camera.json", out)
@@ -440,7 +460,7 @@ def main(convert):
         (out / "prompt.txt").write_text(
             (opts.prompt + "\n" + prompt).strip(), encoding="utf-8"
         )
-        print("Saved", out, report)
+        print("Saved", out, report.get("verification", report.get("ai", "Cycles")))
 
 
 def ai_runtime():
@@ -488,7 +508,20 @@ def photo_finish(job, png, report, prompt, progress=None):
             if progress:
                 progress("model")
             worker(command, 10800, progress, env=dict(env, FORM_MPS_FP32="1"))
-    report.update(json.loads((job / "photo.json").read_text()))
+    stats = json.loads((job / "photo.json").read_text())
+    if any(
+        stats.get("verification", {}).get(key) != "PASS"
+        for key in ("projection", "pixel_locks", "contour_limit")
+    ) or any(
+        stats.get(key) != 0
+        for key in (
+            "changed_locked_pixels",
+            "changed_print_pixels",
+            "changed_artwork_pixels",
+        )
+    ):
+        raise ValueError("Unverified photo result")
+    report.update(stats)
     return (job / "detail.png").read_bytes()
 
 

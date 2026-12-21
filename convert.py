@@ -182,6 +182,9 @@ def emit(n, ceiling=False):
         target.append(emit(child, ceiling or off))
     if detached:
         d["extras"] = {"formCeiling": detached}
+    layer = getattr(n, "layer", None)
+    if layer and layer not in ("Layer0", "Untagged"):
+        d.setdefault("extras", {})["formLayer"] = layer
     if children:
         d["children"] = children
     return i

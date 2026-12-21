@@ -20,7 +20,7 @@ mkdir -p "$res/Studio"
 for name in vendor surfaces Three-LICENSE.txt fflate-LICENSE.txt; do
     ditto "$out/CLI/FORM/$name" "$res/Studio/$name"
 done
-cp View.html form_memory.py form_progress.py start.py convert.py mesh.py render.py studio.py studio_cli.py photo_worker.py ai_worker.py ai_check.py setup_ai.py ai-files.json macos/blender.sh "$res/Studio/"
+cp View.html form_memory.py form_progress.py start.py convert.py mesh.py render.py studio.py studio_cli.py photo_worker.py preservation.py ai_worker.py ai_check.py setup_ai.py ai-files.json macos/blender.sh "$res/Studio/"
 plutil -lint "$app/Contents/Info.plist"
 codesign --sign - --identifier com.yeyiwon.form.studio "$app"
 codesign --verify --strict --deep --verbose=1 "$app"

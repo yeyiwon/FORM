@@ -1,10 +1,10 @@
 """Offline SDXL lighting and surface synthesis for high-resolution Cycles plates."""
 
 import json
-import re
 import sys
 from pathlib import Path
 from form_memory import low_memory
+from preservation import preflight, fingerprint, geometry, read, validate_pixels
 
 import cv2
 import numpy as np
@@ -43,8 +43,10 @@ def layout(size):
             count = (units - overlap + stride - 1) // stride
             step = (units - overlap + count - 1) // count
             length = step + overlap
-            return [(8 * start, 8 * (start + length))
-                    for start in (min(i * step, units - length) for i in range(count))]
+            return [
+                (8 * start, 8 * (start + length))
+                for start in (min(i * step, units - length) for i in range(count))
+            ]
         if s <= 1184:
             return [(0, s)]
         t = ((s + 184) // 16) * 8
@@ -57,6 +59,7 @@ def layout(size):
 def synthesize(pipe, job):
     import torch
 
+    (job / "source-lock.json").write_text(json.dumps(fingerprint(job)))
     base = layer(job, "base")
     ink = mask(job, base.size)
     work, boxes = layout(base.size)
@@ -150,143 +153,114 @@ def composite(job):
     (W, H), boxes = layout((w, h))
     if small.shape[:2] != (H, W):
         raise ValueError("AI input size mismatch")
-    surface = cv2.imdecode(
-        np.fromfile(job / "surface.png", dtype="u1"), cv2.IMREAD_UNCHANGED
-    )
-    if surface is None or surface.shape != (h, w, 3) or surface.dtype != np.uint16:
-        raise ValueError("Missing native 16-bit geometry")
-    ids = surface[:, :, 2].copy()
-    depth = surface[:, :, 1].copy()
-    del surface
-    k = np.ones((3, 3), "u1")
-
-    def span(a):
-        return cv2.dilate(a, k) - cv2.erode(a, k)
-
-    native_edges = cv2.Canny(cv2.cvtColor(base, cv2.COLOR_RGB2GRAY), 54, 132)
-    # A slope on a continuous surface isn't a depth discontinuity.
-    boundary = (span(ids) > 0) | (span(depth) > 110) | (native_edges > 0)
-    hard = cv2.dilate(boundary.astype("u1"), k) > 0
-    hard |= cv2.dilate(ink.astype("u1"), k, iterations=4) > 0
-    distance = cv2.distanceTransform((~hard).astype("u1"), cv2.DIST_L2, 3)
-    alpha = np.minimum(1.0, distance / max(2, w / 900))
-    del distance, depth
-
-    def edges(a):
-        return cv2.Canny(
-            cv2.GaussianBlur(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), (3, 3), 0), 30, 83
-        )
-
-    def window(n):
-        x = np.minimum(np.arange(n) + 1, np.arange(n, 0, -1))
-        return np.sin(np.minimum(1, x / 95) * np.pi / 2).astype("f") ** 2
-
-    acc = np.zeros((H, W, 3), "f")
-    weights = np.zeros((H, W), "f")
+    hard, artwork, ids, obj, evidence = geometry(job, base, ink)
+    settings = read(job, "tiles.json")
+    if [tuple(t["box"]) for t in settings] != boxes:
+        raise ValueError("Unexpected inference grid")
+    # A tile is a lighting suggestion, never a source of output pixels.
+    # Suppress unsupported edges before accumulating per-surface statistics.
+    light = np.zeros((H, W), "f")
+    weight = np.zeros_like(light)
+    native = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
     for i, (x, y, r, b) in enumerate(boxes):
+        if settings[i]["preserved"]:
+            continue
         patch = np.s_[y:b, x:r]
-        a = small[patch]
-        g = np.asarray(layer(job, f"tile-{i}"))
-        if a.shape != g.shape:
+        tile = np.asarray(layer(job, f"tile-{i}", "L"))
+        source = native[patch]
+        if source.shape != tile.shape:
             raise ValueError("Bad tile")
-        # Reject generated contours unsupported by the source geometry.
-        new = (edges(g) > 0) & (cv2.dilate(edges(a), k, iterations=2) == 0)
-        danger = cv2.GaussianBlur(
-            cv2.dilate(new.astype("f"), k, iterations=4), (0, 0), 2
-        )
-        diff = g.astype("f") - a
-        low = cv2.GaussianBlur(diff, (0, 0), 8)
-        micro = diff - cv2.GaussianBlur(diff, (0, 0), 1.25)
-        detail = diff - low - micro
-        gain = (
-            np.clip(low, -39, 39) * 0.88
-            + np.clip(detail, -24, 24) * 0.85
-            + np.clip(micro, -13, 13) * 0.65
-        )
-        lum = cv2.cvtColor(gain, cv2.COLOR_RGB2GRAY)[:, :, None]
-        gain = lum + np.clip((gain - lum) * 0.76, -11, 11)
-        wt = window(b - y)[:, None] * window(r - x)[None, :]
-        weights[patch] += wt
-        acc[patch] += gain * ((1 - danger) * wt)[:, :, None]
-    if weights.min() <= 0:
-        raise ValueError("Incomplete overlap")
-    delta = acc / weights[:, :, None]
-    # A diffusion model sometimes invents grout lines. Keep the native floor
-    # texture and use only broad, same-material illumination on hard flooring.
-    materials = json.loads((job / "materials.json").read_text(encoding="utf8"))
-    is_floor = np.array(
-        [False]
-        + [
-            bool(re.search(r"floor|tile|porcelain|바닥|타일|마루", m["name"], re.I))
-            for m in materials
-        ]
+        contours = cv2.Canny(tile, 35, 92)
+        reject = cv2.dilate(contours, np.ones((9, 9), "u1")) > 0
+        residual = tile.astype("f") - source
+        ok = ~reject & (np.abs(residual) <= 45)
+        light[patch] += np.clip(residual, -16, 16) * ok
+        weight[patch] += ok
+
+    # Compute a single offset for each (placement, material). Even a
+    # plausible generated door or book never contributes its spatial pattern.
+    def shrink(a):
+        return cv2.resize(a, (W, H), interpolation=cv2.INTER_NEAREST_EXACT)
+
+    selected = (weight > 0) & (shrink(hard.astype("u1")) == 0)
+    key = shrink(obj).astype("u4") * 65536 + shrink(ids).astype("u4")
+    values = light[selected] / weight[selected]
+    keys, index, counts = np.unique(
+        key[selected], return_inverse=True, return_counts=True
     )
-    floor = is_floor[ids]
-    coarse = None
-    if floor.any():
-        scale = (max(1, W // 6), max(1, H // 6))
-        support = cv2.resize(floor.astype("f"), scale, interpolation=cv2.INTER_AREA)
-        weighted = (
-            cv2.resize(delta, scale, interpolation=cv2.INTER_AREA) * support[:, :, None]
-        )
-        blurred = cv2.GaussianBlur(weighted, (0, 0), 5)
-        density = cv2.GaussianBlur(support, (0, 0), 5)
-        coarse = cv2.resize(
-            blurred / np.maximum(density[:, :, None], 0.12),
-            (W, H),
-            interpolation=cv2.INTER_LINEAR,
-        )
+    gains = np.bincount(index.ravel(), weights=values) / np.maximum(1, counts)
+    gains = np.clip(gains * 0.65, -10, 10)
+    gains[counts < 48] = 0
+    # Flat tile fallback, black, and near-clipped values stay on the plate.
+    support = np.zeros((H, W), "u1")
+    for tile in settings:
+        if not tile["preserved"]:
+            x, y, r, b = tile["box"]
+            support[y:b, x:r] = 1
+    hard |= cv2.resize(support, (w, h), interpolation=cv2.INTER_NEAREST_EXACT) == 0
+    hard |= (base.min(axis=2) < 10) | (base.max(axis=2) > 245)
+    fade = cv2.distanceTransform((~hard).astype("u1"), cv2.DIST_L2, 3)
+    fade = np.minimum(fade / max(10, w / 320), 1)
     result = base.copy()
-    # Bound native memory use. Global pixel centres stay identical across bands.
-    map_x = (np.arange(w, dtype="f") + 0.5) * (W / w) - 0.5
-    for top in range(0, h, 384):
-        bot = min(h, top + 384)
-        yy = (np.arange(top, bot, dtype="f") + 0.5) * (H / h) - 0.5
-        u, v = np.meshgrid(map_x, yy)
-        change = cv2.remap(
-            delta, u, v, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
-        )
-        if coarse is not None and floor[top:bot].any():
-            light = cv2.remap(
-                coarse, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
-            )
-            select = floor[top:bot]
-            change[select] = np.clip(light[select], -18, 18)
-        result[top:bot] = np.clip(
-            np.rint(base[top:bot] + change * alpha[top:bot, :, None]), 0, 255
-        ).astype("u1")
-    result[hard] = base[hard]
-    with (job / "detail.png").open("xb") as f:
+    if len(keys):
+        for top in range(0, h, 256):
+            part = np.s_[top : top + 256, :]
+            key = obj[part].astype("u4") * 65536 + ids[part].astype("u4")
+            ix = np.minimum(np.searchsorted(keys, key), len(keys) - 1)
+            delta = np.rint(gains[ix] * (keys[ix] == key) * fade[part]).astype("i2")
+            result[part] = (base[part] + delta[:, :, None]).astype("u1")
+    validate_pixels(base, result, hard)
+    Image.fromarray(hard.astype("u1") * 255).save(
+        job / "protected.png", compress_level=1
+    )
+    with (job / "candidate.png").open("xb") as f:
         Image.fromarray(result).save(f, "PNG", compress_level=2)
-    saved = np.asarray(layer(job, "detail"))
+    saved = np.asarray(layer(job, "candidate"))
+    validate_pixels(base, saved, hard)
+    if not np.array_equal(result, saved) or fingerprint(job) != read(
+        job, "source-lock.json"
+    ):
+        raise ValueError("Source or output changed during rendering")
     changed = (saved != base).any(2)
-    if changed[hard].any():
-        raise ValueError("Boundary or print changed")
-    settings = json.loads((job / "tiles.json").read_text())
-    preserved = sum(bool(t.get("preserved")) for t in settings)
-    stats = {
-        "ai": "offline SDXL + ControlNet Canny"
+    preserved = sum(bool(t["preserved"]) for t in settings)
+    evidence["observed"]["surface_offsets"] = int(
+        np.count_nonzero(np.abs(gains) >= 0.5)
+    )
+    stats = dict(
+        ai="offline SDXL + ControlNet Canny"
         if changed.any()
         else "Cycles (no AI changes)",
-        "preserved_tiles": preserved,
-        "size": [w, h],
-        "synthesis_size": [W, H],
-        "tiles": len(boxes),
-        "floor_pixels": int(floor.sum()),
-        "protected_print_pixels": int(ink.sum()),
-        "changed_print_pixels": int(changed[ink].sum()),
-        "locked_pixels": int(hard.sum()),
-        "changed_locked_pixels": int(changed[hard].sum()),
-        "changed_pixels": int(changed.sum()),
-    }
+        preserved_tiles=preserved,
+        size=[w, h],
+        synthesis_size=[W, H],
+        tiles=len(boxes),
+        protected_print_pixels=int(ink.sum()),
+        changed_print_pixels=int(changed[ink].sum()),
+        changed_artwork_pixels=int(changed[artwork].sum()),
+        locked_pixels=int(hard.sum()),
+        changed_locked_pixels=int(changed[hard].sum()),
+        changed_pixels=int(changed.sum()),
+        evidence=evidence,
+        verification=dict(
+            projection="PASS",
+            pixel_locks="PASS",
+            contour_limit="PASS",
+            human_photo_quality="UNKNOWN",
+            semantic_inventory="UNKNOWN",
+        ),
+        input_hashes=read(job, "source-lock.json"),
+    )
     (job / "photo.json").write_text(json.dumps(stats, indent=2))
-    print(stats, flush=True)
+    (job / "candidate.png").rename(job / "detail.png")
+    print("PASS projection and protected pixels", stats["locked_pixels"], flush=True)
 
 
 def main():
     if sys.argv[2] == "infer":
         from ai_worker import load_pipeline
 
+        for path in sys.argv[3:]:
+            preflight(Path(path))
         pipe = load_pipeline(
             native_attention=True, half_marker=Path(sys.argv[3]) / "mps-half"
         )

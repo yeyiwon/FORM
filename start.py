@@ -50,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Scene", session.get("id", ""))
+        if metadata and "verification" in metadata and self.headers.get("X-With-Report") == "1":
+            self.send_header("X-Report-Length", str(len(self.report_bytes)))
         if metadata and metadata.get("interior_ceiling"):
             self.send_header("X-Interior-Ceiling", "1")
         if metadata and metadata.get("reused"):
@@ -108,7 +110,9 @@ class Handler(BaseHTTPRequestHandler):
 
                 try:
                     camera = json.loads(self.rfile.read(n))
-                    cycles = vendor.is_dir() or camera.get("engine") == "cycles"
+                    if camera.get("ai") is True:
+                        camera["photoAI"] = True
+                    cycles = vendor.is_dir() or camera.get("engine") == "cycles" or camera.get("ai") is True
                     progress.render(camera, cycles)
                     if cycles:
                         from studio_cli import render_browser, RenderCache, gpu_slot
@@ -125,7 +129,15 @@ class Handler(BaseHTTPRequestHandler):
                                 session["cache"],
                             )
                         progress("send")
-                        self.headers_for(len(png), "image/png", metadata)
+                        # Keep the PNG API for existing clients. The bundled viewer
+                        # requests a length-prefixed report in the same response.
+                        self.report_bytes = b""
+                        if "verification" in metadata and self.headers.get("X-With-Report") == "1":
+                            self.report_bytes = json.dumps(metadata, allow_nan=False).encode()
+                        mime = "application/octet-stream" if self.report_bytes else "image/png"
+                        self.headers_for(len(png)+len(self.report_bytes), mime, metadata)
+                        if self.report_bytes:
+                            self.wfile.write(self.report_bytes)
                         self.wfile.write(png)
                         return
                     work = folder / "work"
