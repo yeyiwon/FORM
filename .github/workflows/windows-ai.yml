@@ -7,6 +7,9 @@ jobs:
   install:
     runs-on: windows-2022
     timeout-minutes: 45
+    env:
+      OMP_WAIT_POLICY: PASSIVE
+      KMP_BLOCKTIME: "0"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -31,7 +34,7 @@ jobs:
         working-directory: test folder/FORM
         run: |
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
-          & $py -EsB ../../tests/ai_smoke.py
-          if ($LASTEXITCODE) { throw 'AI render failed' }
           & $py -EsB ../../tests/ai_smoke.py --photo-ai
           if ($LASTEXITCODE) { throw 'Photo AI render failed' }
+          & $py -EsB ../../tests/ai_smoke.py
+          if ($LASTEXITCODE) { throw 'AI render failed' }
