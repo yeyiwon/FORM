@@ -33,11 +33,15 @@ with tempfile.TemporaryDirectory() as tmp:
     pose = folder / "camera.json"
     pose.write_text(json.dumps(camera))
     out = folder / "output"
+    # Each launcher discovers Blender in the same locations as the desktop user.
+    launcher = (
+        ["cmd.exe", "/d", "/c", "form.cmd"]
+        if sys.platform == "win32"
+        else ["./form.command"]
+    )
     subprocess.run(
         [
-            sys.executable,
-            "-EsB",
-            "start.py",
+            *launcher,
             "render",
             str(scene),
             "--camera",
