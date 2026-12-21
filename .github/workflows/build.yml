@@ -1,0 +1,71 @@
+name: FORM manual desktop build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install build dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r build-requirements.txt
+          npm ci --ignore-scripts --no-audit --no-fund
+          python tests/uv.py
+      - name: Windows x64
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python build.py || exit /b 1
+          python tests\smoke.py dist\FORM\FORM.exe || exit /b 1
+          tar.exe -a -cf FORM-Windows-x64.zip -C dist FORM
+      - name: macOS
+        if: runner.os == 'macOS'
+        run: |
+          python build.py
+          python tests/smoke.py dist/FORM/FORM
+          ditto -c -k --keepParent dist/FORM "FORM-macOS-$(uname -m).zip"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Prepare Studio dependencies
+        run: python -m pip install --target vendor-build --only-binary=:all: --no-deps openskp==1.10.0 shapely==2.1.2 mapbox-earcut==2.1.0 defusedxml==0.7.1 Pillow==12.3.0 trimesh==4.8.3
+      - name: Build and verify Studio CLI and SketchUp extension
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            target=windows-x64
+          else
+            test "$(uname -m)" = arm64
+            target=macos-arm64
+          fi
+          npm run build
+          python package_cli.py "$target" vendor-build "FORM-Studio-$target.zip"
+          python tests/check_cli.py "FORM-Studio-$target.zip"
+          python -m zipfile -t "FORM-Studio-$target.rbz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORM-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            FORM-*.zip
+            FORM-*.rbz
+          retention-days: 5
+          if-no-files-found: error

@@ -1,0 +1,29 @@
+name: Windows release check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify the actual Windows download
+        shell: pwsh
+        run: |
+          $base='https://github.com/yeyiwon/FORM/releases/latest/download'
+          curl.exe -fsSL --retry 2 "$base/FORM-Windows-x64.zip" -o release.zip
+          if ($LASTEXITCODE) { throw 'Download failed' }
+          if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
+          Expand-Archive release.zip -DestinationPath 'test folder'
+          Set-Location 'test folder/FORM'
+          .\get-blender.cmd
+          if ($LASTEXITCODE) { throw 'Blender setup failed' }
+          .\form.cmd doctor
+          if ($LASTEXITCODE) { throw 'Doctor failed' }
+          $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
+          & $py -EsB -c "import sys,runpy;sys.path.insert(0,'vendor');sys.argv=['smoke.py','cmd.exe','/d','/c','form.cmd'];runpy.run_path('../../tests/smoke.py',run_name='__main__')"
+          if ($LASTEXITCODE) { throw 'SKP to PNG failed' }

@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>FORM Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f1;color:#242a25;font:14px/1.5 system-ui,sans-serif;padding:20px;word-break:keep-all}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:22px}header b{font-size:23px;letter-spacing:-1px}small{color:#53655c;font-size:12px}h2{font-size:15px;margin:0}button,textarea,select{border:1px solid #d3d6cc;background:white;border-radius:7px;font:inherit;color:inherit;padding:9px}button{cursor:pointer;font-weight:550}button:hover{border-color:#2c523e}button:disabled{opacity:.5;cursor:default}#refresh{font-size:12px;padding:6px 10px}
+#canvas{margin:10px 0;position:relative;aspect-ratio:1.5;max-height:360px;background:#e7e8df;border-radius:9px;overflow:hidden}
+img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+#after{clip-path:inset(0 0 0 var(--split,0%))}
+#status{min-height:22px;color:#385340;margin:7px 0 12px;font-size:13px}
+label{display:block;margin:6px 0;flex:1;font-weight:600}select,textarea{margin:6px 0;width:100%;font-weight:400}textarea{resize:vertical;min-height:68px}
+input{accent-color:#214d38}#slider{width:100%}#go{background:#214d38;color:white;width:100%;border:none;padding:13px;margin-top:12px}#files button{flex:1}#files{margin-top:12px}[hidden]{display:none!important}
+</style>
+<header><b>FORM. <small>STUDIO</small></b><small>●　로컬 전용</small></header>
+<div class="row"><h2 id="heading">SketchUp 현재 화면</h2><button id="refresh">구도 다시 가져오기</button></div>
+<div id="canvas"><img id="before" hidden alt="현재 뷰"><img id="after" hidden alt="렌더 결과"></div>
+<div id="compare" hidden><div class="row"><small>SketchUp</small><small>FORM</small></div><input id="slider" type="range" min="0" max="100" value="0" aria-label="원본과 결과 비교"></div>
+<p id="status" role="status">SketchUp에서 구도를 선택하세요.</p>
+<fieldset style="padding:0;border:0;margin:0" id="settings">
+<div class="row"><label>조명<select id="light"><option value="day">맑은 낮</option><option value="soft">부드러운 낮</option><option value="evening">해 질 무렵</option></select></label>
+<label>품질<select id="quality"><option value="fine">정밀 · 1536px</option><option value="draft">미리보기 · 768px</option></select></label></div>
+<label>재질과 분위기<textarea id="prompt" maxlength="300" placeholder="예: 옅은 오크 무늬와 부드러운 간접광"></textarea></label>
+<label><input type="checkbox" id="ai"> 로컬 AI 디테일 보강</label>
+<small id="hint">기본은 Cycles 렌더입니다. 입력한 설명은 저장용 프롬프트에 포함됩니다.</small>
+<button id="go">현재 구도 렌더링</button></fieldset>
+<div id="files" class="row" hidden><button id="save">PNG 저장</button><button id="text">프롬프트 저장</button></div>
+<script>
+const $=id=>document.getElementById(id)
+const state=()=>({ai:$('ai').checked,fine:$('quality').value==='fine',light:$('light').value,prompt:$('prompt').value})
+function busy(v){$('settings').disabled=$('refresh').disabled=v;$('go').textContent=v?'렌더링 중…':'현재 구도 렌더링';if(v)$('status').textContent='이 컴퓨터에서 렌더링하고 있습니다.'}
+function split(){$('canvas').style.setProperty('--split',$('slider').value+'%')}
+window.FORM={
+ busy,
+ preview(d){$('canvas').style.aspectRatio=d.width+'/'+d.height;$('before').src=d.src;$('before').hidden=false;$('after').hidden=$('files').hidden=$('compare').hidden=true;$('status').textContent=d.width+' × '+d.height+' · 렌더 시작 시 현재 구도를 다시 읽습니다.'},
+ result(d){busy(false);$('after').src=d.src;$('after').hidden=$('files').hidden=$('compare').hidden=false;$('slider').value=0;split();$('status').textContent='완료 · '+d.device+(d.ai?' + 로컬 AI':' · Cycles')+' · 슬라이더로 비교하세요.'},
+ error(message){busy(false);$('status').textContent=message}
+}
+$('ai').onchange=()=>$('hint').textContent=$('ai').checked?'설치된 SDXL + ControlNet을 사용합니다. 재질 설명은 영어를 권장합니다.':'재질 설명은 저장용 프롬프트에 포함됩니다.'
+$('slider').oninput=split
+$('refresh').onclick=()=>sketchup.form('preview',state())
+$('go').onclick=()=>{busy(true);sketchup.form('render',state())}
+$('save').onclick=()=>sketchup.form('save','png')
+$('text').onclick=()=>sketchup.form('save','txt')
+window.addEventListener('load',()=>$('refresh').click())
+</script></html>

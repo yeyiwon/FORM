@@ -1,0 +1,84 @@
+# FORM Studio · 0.2.3 alpha
+
+**[Windows x64 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.zip)** · **[Apple Silicon Mac 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.zip)** · [릴리스와 체크섬](https://github.com/yeyiwon/FORM/releases/latest)
+
+자기 SKP를 열고 공간을 둘러본 뒤 시점을 고정해 로컬에서 렌더합니다. 결과 ZIP에는 PNG, 카메라와 편집 프롬프트가 들어갑니다. 유료 API 키가 필요 없습니다.
+
+1. 위 ZIP을 통째로 풉니다. Windows는 FORM 폴더의 **form.cmd** 실행 후 Y로 [공식 Blender 5.2.6](https://download.blender.org/release/Blender5.2/)을 받습니다. 약 406 MB이며 해시 검증 후 사용자 폴더에 풉니다. Mac은 Blender 5.2를 응용 프로그램에 설치한 뒤 **form.command**를 실행합니다.
+2. 브라우저에서 SKP를 선택하고 바닥을 더블클릭합니다. WASD로 이동하고 마우스로 둘러보세요. **시점 고정 → Studio → 렌더 PNG + 프롬프트**를 누릅니다. 종료는 실행 창에서 Q와 Enter입니다.
+3. 기본은 Cycles입니다. 선택 기능인 로컬 AI는 [설치 안내](CLI.md)를 읽고 별도로 준비하세요. Windows에서는 Python 3.12를 설치한 뒤 FORM 폴더에서 `py -3.12 setup_ai.py`를 실행합니다. 가중치 다운로드에는 별도 동의가 필요합니다.
+
+### SketchUp 데스크톱 확장
+
+[Windows RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Windows-x64.rbz) · [Mac RBZ](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-macOS-arm64.rbz)
+
+Blender를 먼저 준비한 뒤 SketchUp 확장 관리자에서 RBZ를 선택하세요. 일반 원근 투시에서 확장 프로그램 → FORM Studio를 열어 현재 구도를 렌더합니다. 서명 전 실험판입니다. 보안 정책이 차단하면 독립 ZIP을 사용하세요.
+
+**한계** 실제 SketchUp 안의 동작과 Windows GPU별 성능은 검증 전입니다. 재질명으로 인식한 표지 영역은 로컬 AI 적용 후 복원합니다. 임의의 SKP에서 모든 글자, 가시성, 텍스처 및 조명 재현은 보장하지 않습니다. 보존이 중요하면 원본과 꼭 비교하세요. 신뢰할 수 있는 SKP만 여세요.
+
+## 개발 및 패키징
+
+[SketchUp 확장 및 Studio CLI 사용법](CLI.md) · Windows x64 및 Apple Silicon용 RBZ와 ZIP은 Blender 5.2에 포함된 Python 3.13과 NumPy를 사용합니다. Blender는 별도 설치합니다. 기본 ZIP에 유료 API나 모델을 넣지 않습니다.
+
+Studio 패키지를 만들려면 아래 소스 빌드 환경에서 npm ci 후 npm run build로 View.html을 생성합니다. 플랫폼에 맞는 CPython 3.13에서 다음 명령으로 의존성을 별도 폴더에 준비합니다. Blender의 Python 설치를 수정하지 마세요.
+
+```sh
+python -m pip install --target vendor-build --only-binary=:all: --no-deps openskp==1.10.0 shapely==2.1.2 mapbox-earcut==2.1.0 defusedxml==0.7.1 Pillow==12.3.0 trimesh==4.8.3
+python package_cli.py windows-x64 vendor-build FORM-Windows.zip
+```
+
+Mac에서는 마지막 줄의 windows-x64를 macos-arm64로 바꾸고 macOS arm64 환경에서 실행합니다. 다른 OS용 바이너리를 섞지 마세요. 아래의 독립 실행형 CPU 빌드와 Studio ZIP은 따로 배포합니다. Studio를 사용할 때는 이 문서의 하단 CPU 전용 제한 대신 CLI.md를 참고하세요.
+
+## FORM · CPU 독립 실행 빌드
+
+자신의 SketchUp 파일을 열고 3D 공간을 탐색한 뒤 선택한 구도로 CPU 광선 추적 이미지와 편집용 지시문을 저장하는 로컬 도구입니다. 기존 FORM에서 일반 모델 처리 코드를 분리한 배포 준비판입니다.
+
+## 사용
+
+1. 운영체제에 맞는 ZIP을 **폴더 전체**로 풉니다. macOS Apple Silicon은 FORM 폴더 안의 FORM, Windows x64는 FORM.exe를 실행합니다. Windows 패키지는 검증 전입니다. 운영체제 보안 경고를 우회하지 마세요.
+2. 실행 창을 유지하고 WebGL2 브라우저에서 신뢰하는 SKP를 선택합니다. 서버는 임의의 로컬 포트에만 열립니다. 실행 창의 주소는 공유하지 마세요. R과 Enter로 다시 열고 Q와 Enter로 종료합니다.
+3. 드래그로 둘러보고 WASD로 이동합니다. Q/E로 높이를 조절합니다. 바닥을 더블클릭하면 1.5m 위로 이동합니다. 지붕에서 Shift + 더블클릭하면 아래 2~6m 안의 첫 표면을 찾습니다. 가구나 중간 천장이 선택될 수 있습니다.
+4. 시작 위치는 주요 형상에 맞춥니다. 전체 보기로 떨어진 객체까지 확인할 수 있습니다. 시점 기억은 현재 모델을 닫을 때까지 유지됩니다.
+5. 시점 고정 후 렌더 품질을 골라 **렌더 PNG + 프롬프트**를 누릅니다. 다운로드되는 FORM.zip에는 render.png와 prompt.txt가 들어 있습니다. 뷰어 PNG는 별도 화면 캡처입니다.
+
+## 범위
+
+- SKP는 512 MiB 이하, 렌더는 최대 1,200만 삼각형입니다. 복잡한 모델은 메모리나 시간 제한에 걸릴 수 있습니다. GLB는 자체 포함된 파일의 뷰어만 지원합니다.
+- 기본 CPU 렌더러는 광원과 투명도를 근사합니다. 텍스처는 최대 2048px로 축소될 수 있습니다. 모든 SKP 버전, 외부 참조, 특수 재질의 동일 표현을 보장하지 않습니다.
+- 유료 API, 원격 업로드, 생성형 AI 런타임, 특정 모델의 텍스트 복원 마스크는 포함하지 않습니다. 편집용 지시문은 현재 카메라와 조명 설정으로 생성됩니다. 다른 서비스로 전송할지는 사용자가 선택합니다.
+
+## 소스 빌드
+
+Python 3.12, Node.js 22와 C++17 컴파일러가 필요합니다. macOS에서는 Xcode Command Line Tools, Windows에서는 Visual Studio 2022 x64 Native Tools 명령 프롬프트를 사용합니다. 저장소 루트에서 실행합니다.
+
+macOS
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+
+Windows cmd
+
+```bat
+py -3.12 -m venv .venv
+call .venv\Scripts\activate.bat
+```
+
+공통
+
+```sh
+python -m pip install --only-binary=:all: -r build-requirements.txt
+npm ci --ignore-scripts --no-fund --no-audit
+python build.py
+```
+
+빌드 시 dist/FORM이 다시 생성됩니다. 여기에 사용자 파일을 저장하지 마세요. 개발 중에는 python build.py --source 후 python start.py로 실행할 수 있습니다.
+
+테스트는 자체 생성한 SKP를 사용합니다. Mac에서는 `python tests/smoke.py dist/FORM/FORM`, Windows에서는 `python tests/smoke.py dist/FORM/FORM.exe`를 실행합니다.
+
+## 공개 전 점검
+
+GitHub Actions는 workflow_dispatch 수동 실행 전용입니다. 사용 가능 요금과 한도를 확인한 뒤 실행합니다. 빌드 및 테스트를 통과한 ZIP만 임시 아티팩트로 보관합니다. 자동 릴리스나 업로드 권한은 설정하지 않았습니다.
+
+공개 전 Windows 실기기, 깨끗한 Mac에서 재검증하고 배포 서명, 공증, 제3자 고지와 프로젝트 라이선스를 확인해야 합니다. Three.js 및 fflate 고지는 루트에, Python 의존성 관련 고지는 패키지 notices 폴더에 있습니다. 원본 SKP, 결과 이미지, 모델 가중치, 인증정보, 테스트 로그는 저장소에 포함하지 않습니다.

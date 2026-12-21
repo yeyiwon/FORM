@@ -1,0 +1,49 @@
+# FORM Studio CLI 0.2.3 alpha
+
+**설치** Windows x64는 form.cmd를 열고 Y를 누르면 공식 Blender 5.2.6 ZIP(약 406 MB)을 내려받아 SHA-256을 확인하고 사용자 폴더에 풉니다. 시스템 설치나 관리자 권한은 필요 없습니다. Mac은 무료 Blender 5.2를 먼저 설치하세요. [Blender 다운로드](https://www.blender.org/download/). Windows x64 또는 Apple Silicon에 맞는 ZIP 전체를 풀고 vendor 폴더를 유지하세요. Python, Node, API 키를 따로 설치할 필요가 없습니다. 별도로 설치한 Blender를 사용한다면 FORM_BLENDER 환경 변수를 해당 실행 파일의 절대 경로로 지정하세요. Windows는 기본 설치 폴더, Mac은 응용 프로그램의 Blender.app을 찾습니다. macOS에서 보안 경고가 나오면 우회하지 마세요.
+
+**마우스로 사용** Windows의 form.cmd 또는 Mac의 form.command를 열고 실행 창을 유지합니다. 브라우저에서 SKP를 선택합니다. 모델은 컴퓨터 안에서만 처리됩니다. 지붕 위 Shift + 더블클릭으로 아래쪽 표면으로 이동하거나 바닥을 더블클릭하세요. WASD로 이동하고 Q/E로 높이를 조절합니다. 시점 고정 후 Studio를 고르고 렌더 버튼을 눌러 ZIP을 받습니다. ZIP 속 camera.json은 CLI에서 같은 시점으로 재사용할 수 있습니다. Q와 Enter로 서버를 종료합니다.
+
+**Windows PowerShell** · 압축을 푼 FORM 폴더에서 실행합니다.
+
+```powershell
+.\form.cmd doctor
+.\form.cmd render "C:\Models\room.skp" -o "output"
+.\form.cmd render "C:\Models\room.skp" --camera "output\camera.json" --samples 64 -o "final"
+```
+
+**Mac 터미널** · 압축을 푼 FORM 폴더에서 실행합니다.
+
+```sh
+./form.command doctor
+./form.command render "$HOME/Downloads/room.skp" -o output
+./form.command render "$HOME/Downloads/room.skp" --camera output/camera.json --samples 64 -o final
+```
+
+room.skp 부분을 실제 파일 경로로 바꾸세요. 처음 실행하면 주요 형상을 기준으로 전체 구도를 잡습니다. 실내 시점은 뷰어에서 먼저 선택하세요. 출력 폴더는 기존 파일을 보호하기 위해 새 이름이어야 합니다. render.png, prompt.txt, camera.json, report.json이 저장됩니다. 인쇄 재질이 감지되면 ink.png도 저장됩니다. 이 파일은 표지와 글자가 포함되므로 외부 공유에 주의하세요.
+
+**렌더** 기본값은 1536×1024, 32샘플입니다. Cycles의 Metal, OptiX, CUDA, HIP, oneAPI 장치를 순서대로 확인하며 없으면 CPU로 실행합니다. 장치 오류가 발생하면 --cpu로 재시도하세요. --samples는 1~128입니다. 512 MiB 이하, 최대 1,200만 삼각형의 신뢰하는 파일만 사용하세요. 메모리가 부족하면 더 작은 모델로 시도하세요.
+
+**원본 보존** 형상과 인스턴스 위치를 유지하며 정확히 겹친 기본 뒷면보다 칠해진 면을 우선합니다. 재질명에서 cover, print, book, signage, 표지, 문자 등을 인식해 해당 이미지 텍스처를 별도 패스로 다시 투영합니다. 임의 재질명이나 기하 형태로 만든 문자는 자동 식별하지 못할 수 있습니다. 유리는 투명하게 근사합니다. 외부 배경을 임의로 추가하지 않습니다. 카메라를 움직이면 투영과 가림이 달라집니다.
+
+고급 검증 옵션 --protect 기준.png 마스크.raw는 동일 모델의 같은 구도와 크기에서만 --camera와 함께 사용하세요. 마스크는 행 우선 8비트 1채널이며 0보다 큰 곳을 기준 RGB로 복원합니다. 자동 인식한 영역과의 교집합/합집합이 90% 미만이면 중단합니다. 유사 구도를 자동으로 완전히 구별할 수 없으므로 기준 파일의 출처를 확인하세요. 기본 모드에서는 별도 기준 이미지가 필요 없습니다.
+
+이 버전은 Cycles 물리 렌더와 OpenImageDenoise를 사용합니다. 생성형 AI는 선택 사항입니다. 유료 API 호출과 모델 자동 다운로드는 없습니다. 고급 재질·배광은 원본 SKP에 있는 정보에 따라 달라집니다. 배포용 서명과 Windows 실기기 검증은 아직 진행 전입니다.
+
+## SketchUp 안에서 실행
+
+데스크톱 SketchUp에서 운영체제에 맞는 RBZ를 압축 해제 없이 확장 관리자 → 확장 설치로 선택합니다. ZIP 설치는 필요 없습니다. 서명 전 테스트 빌드이므로 보안 정책이 차단할 경우 설정을 낮추지 말고 독립 ZIP을 사용하세요. SketchUp 웹 버전에서는 독립 ZIP을 사용하세요.
+
+1. Blender 5.2를 설치하고 SketchUp에서 모델을 열어 일반 원근 투시로 구도를 잡습니다. 2점 투시와 평행 투영, 화면 비율과 다른 고정 종횡비는 지원하지 않습니다.
+2. 확장 프로그램 → FORM Studio에서 현재 뷰를 확인하고 조명과 품질을 고릅니다. 렌더 시작 시 그 시점의 카메라와 임시 SKP 복사본을 사용합니다. 단면, 태그 가시성, 스타일 등은 변환 결과와 다를 수 있습니다.
+3. 결과 슬라이더를 좌우로 움직여 창과 가구, 표지를 확인한 뒤 PNG와 프롬프트를 각각 새 파일명으로 저장합니다.
+
+## 선택 사항 · 오프라인 로컬 AI
+
+기본 Cycles는 재질 설명을 프롬프트에 기록합니다. 로컬 AI를 켜면 영어로 작성한 설명을 이미지 생성에도 사용합니다. CLI는 render 명령에 `--ai --prompt "soft daylight, natural oak grain"`을 추가합니다. AI는 미세한 디테일을 바꿀 수 있으므로 문자와 형태 보존이 중요하면 먼저 기본 렌더와 비교하세요.
+
+처음 설치하려면 Python 3.12와 25 GiB 이상 여유 공간을 준비하세요. ZIP의 FORM 폴더에서 Windows는 `py -3.12 setup_ai.py`, Mac은 `python3.12 setup_ai.py`를 실행하고 두 모델 조건을 확인한 뒤 YES를 입력합니다. [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [Canny Small](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)을 받습니다. 설치 중 인터넷이 필요합니다. 기존 환경이 있으면 중단합니다. 중단된 설치는 기존 폴더를 백업한 뒤 재시도하세요. Windows의 NVIDIA 환경은 CUDA 12.8 호환 드라이버가 필요합니다. CPU 추론은 매우 느릴 수 있습니다. 모델 설치기는 신규 환경에서 검증 전입니다.
+
+신뢰하는 기존 환경만 지정하세요. FORM_AI_HOME 또는 홈 폴더의 .form-local/sdxl-v1 아래에 env(Python 가상환경, torch, numpy, opencv-python, pillow, diffusers, accelerate, transformers, safetensors), base(SDXL base), edge(SDXL Canny ControlNet)가 필요합니다. 두 모델은 Diffusers 디렉터리 형식과 fp16 safetensors가 필요합니다. SketchUp 패널은 폴더 선택도 지원합니다. 가중치와 가상환경은 배포하지 않습니다.
+
+`--lock-detail`은 `--protect`로 지정한 기준 이미지에 조명 변화와 미세한 대비만 제한적으로 합성합니다. 독립 렌더와 구분해서 평가하세요.

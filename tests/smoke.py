@@ -1,0 +1,93 @@
+"""Exercise the same private HTTP interface as the browser, with a generated SKP."""
+
+import http.client
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import openskp
+from PIL import Image
+
+
+def run():
+    command = sys.argv[1:] or [sys.executable, "start.py"]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "작업 공간.skp"
+        model = openskp.create()
+        model.add_face([(0, 0, 0), (96, 0, 0), (96, 96, 0), (0, 96, 0)])
+        model.add_face([(0, 96, 0), (96, 96, 0), (96, 96, 80), (0, 96, 80)])
+        model.save(str(path))
+        data = path.read_bytes()
+    with subprocess.Popen(
+        [*command, "--headless"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        env={**os.environ, "PYTHONUTF8": "1"},
+    ) as server:
+        try:
+            url = urlsplit(
+                next(
+                    line.strip().decode("ascii")
+                    for line in server.stdout
+                    if line.startswith(b"http://")
+                )
+            )
+            assert url.hostname == "127.0.0.1"
+            headers = {"X-Local": "1", "Origin": "http://" + url.netloc}
+
+            def request(method, body=None, extra=None, path=url.path):
+                with closing(
+                    http.client.HTTPConnection(url.hostname, url.port, timeout=90)
+                ) as conn:
+                    conn.request(method, path, body, {**headers, **(extra or {})})
+                    response = conn.getresponse()
+                    return (
+                        response.status,
+                        response.getheader("X-Scene"),
+                        response.read(),
+                    )
+
+            assert request("GET", path="/")[0] == 404
+            assert b"<!doctype html>" in request("GET")[2]
+            assert request("POST", data, {"Origin": "null"})[0] == 403
+            assert request("POST", b"invalid")[0] == 422
+            code, scene, glb = request("POST", data)
+            assert code == 200 and glb.startswith(b"glTF") and scene, code
+            args = dict(
+                width=192,
+                height=128,
+                samples=4,
+                eye=[1, 2, 3],
+                forward=[0, -0.4, -1],
+                right=[1, 0, 0],
+                day=1,
+                lamps=1,
+                fov=56,
+            )
+            frame = json.dumps(args)
+            assert request("POST", frame, {"X-Frame": "stale"})[0] == 409
+            status, _, png = request("POST", frame, {"X-Frame": scene})
+            assert status == 200
+            im = Image.open(io.BytesIO(png))
+            assert (
+                im.size == (192, 128)
+                and sum(bool(v) for v in im.convert("L").histogram()) > 5
+            )
+            assert request("POST", data)[1] != scene
+            assert request("POST", frame, {"X-Frame": scene})[0] == 409
+            print(
+                "PASS SKP conversion, CPU rendering, session isolation and invalid input"
+            )
+        finally:
+            if server.poll() is None:
+                server.communicate(b"q\n", timeout=15)
+
+
+if __name__ == "__main__":
+    run()
