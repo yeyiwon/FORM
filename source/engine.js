@@ -349,6 +349,16 @@ function clearDownload() {
   a.removeAttribute('href')
   a.hidden = true
 }
+const photoMode = () => $('quality').value.endsWith(',photo')
+function syncPhotoControls() {
+  if (photoMode()) $('ai').checked = true
+  $('ai').disabled = photoMode()
+}
+$('quality').onchange = syncPhotoControls
+if (location.hash === '#studio-ai') {
+  $('quality').value = '3840,32,photo'
+}
+syncPhotoControls()
 $('render').onclick = async () => {
   if (busy || !sceneId || !world) return
   const [long, samples] = $('quality').value.split(',').map(Number)
@@ -364,7 +374,8 @@ $('render').onclick = async () => {
   if ($('quality').value.endsWith(',cycles')) camera.engine='cycles'
   const [day, lamps, ev] = {day:[.85,.82,0],soft:[.52,.72,.2],evening:[.12,1.08,-.35]}[$('light').value]
   Object.assign(camera,{day,lamps,ev})
-  const ai=$('ai').checked
+  const photoAI = photoMode()
+  const ai = photoAI || $('ai').checked
   const prompt=$('styleText').value.trim()
   if (ai) camera.engine='cycles'
   const locked = !!lockedCamera
@@ -375,7 +386,7 @@ $('render').onclick = async () => {
   const start = Date.now()
   const tick = () =>
     say(
-      '내 컴퓨터에서 광선 추적 중 · ' +
+      (photoAI ? '내 컴퓨터에서 물리 렌더와 AI 처리 중 · ' : '내 컴퓨터에서 광선 추적 중 · ') +
         Math.floor((Date.now() - start) / 1000) +
         '초',
     )
@@ -385,8 +396,8 @@ $('render').onclick = async () => {
     const res = await fetch(location.href, {
       method: 'POST',
       headers: { 'X-Local': '1', 'X-Frame': sceneId },
-      body: JSON.stringify({...camera,ai,prompt}),
-      signal: AbortSignal.timeout(1900000),
+      body: JSON.stringify({...camera,ai,photoAI,prompt}),
+      signal: AbortSignal.timeout(photoAI ? 39000000 : 1900000),
     })
     if (!res.ok)
       throw Error(
@@ -408,6 +419,7 @@ $('render').onclick = async () => {
     busy = false
     for (const id of ['lockPose', 'open', 'quality', 'render','light','ai','styleText'])
       $(id).disabled = false
+    syncPhotoControls()
     lockPose(locked)
   }
 }

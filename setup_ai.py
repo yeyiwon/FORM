@@ -147,11 +147,12 @@ def runtime():
 
 
 def verify():
+    print("Checking offline inference...", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         run(PYTHON, "-EsB", ROOT / "ai_check.py", HOME, tmp, offline=True)
 
 
-def install():
+def install(*, reuse=False):
     files = json.loads((ROOT / "ai-files.json").read_text())
     marker = HOME / "form-installer-v1"
     ready = HOME / "verified.json"
@@ -170,6 +171,9 @@ def install():
             for f, v in files.items()
         )
     ):
+        if reuse and ready.read_text() == json.dumps(REPOS):
+            print("FORM_AI_READY", flush=True)
+            return
         verify()
         return
     if WIN:
@@ -203,11 +207,14 @@ def install():
             f"https://huggingface.co/{repo}/resolve/{rev}/{rel}", HOME / name, sha, size
         )
     verify()
-    ready.write_text(json.dumps(REPOS))
+    temp = ready.with_suffix(".tmp")
+    temp.write_text(json.dumps(REPOS))
+    temp.replace(ready)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--accept"]:
+    reuse = sys.argv[1:] == ["--accept", "--reuse"]
+    if not reuse and sys.argv[1:] != ["--accept"]:
         for repo, _ in REPOS.values():
             print("Review https://huggingface.co/" + repo)
         if input("Install local AI (allow 25 GiB free)? Type YES: ") != "YES":
@@ -223,4 +230,4 @@ if __name__ == "__main__":
             import fcntl
 
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        install()
+        install(reuse=reuse)

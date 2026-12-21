@@ -6,7 +6,7 @@ permissions:
 jobs:
   install:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 48
     env:
       OMP_WAIT_POLICY: PASSIVE
       KMP_BLOCKTIME: "0"
@@ -14,27 +14,43 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Verify available disk and RAM
+      - name: Download Studio ZIP and build the one-file Windows app
+        shell: pwsh
         run: |
           Get-PSDrive C
           Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
-      - name: Download public Studio release
-        shell: pwsh
-        run: |
-          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.1/FORM-Windows-x64.zip" -o release.zip
+          curl.exe -fsSL --retry 2 "https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Windows-x64.zip" -o FORM-Windows-x64.zip
           if ($LASTEXITCODE) { throw 'Download failed' }
-          if ((Get-FileHash release.zip).Hash -ne (Get-Content .github/windows.sha256).Trim()) { throw 'ZIP checksum mismatch' }
-          Expand-Archive release.zip -DestinationPath 'test folder'
-      - name: Install Blender, Python, SDXL and run offline inference
-        shell: cmd
-        working-directory: test folder/FORM
-        run: call Install-AI.cmd --accept
-      - name: Render through the packaged engine
+          ./windows/build.ps1
+      - name: First launch, offline AI, viewer and repeat launch
         shell: pwsh
-        working-directory: test folder/FORM
         run: |
+          $exe = (Resolve-Path FORM-Setup.exe).Path
+          $dir = New-Item -Type Directory -Path "$env:RUNNER_TEMP/사용자 폴더"
+          $ready = "$env:USERPROFILE/.form-local/sdxl-v1/verified.json"
+          foreach ($n in 1,2) {
+            $out = "$env:RUNNER_TEMP/app-$n.txt"
+            $err = "$env:RUNNER_TEMP/errors-$n.txt"
+            $p = Start-Process $exe -ArgumentList '--self-test' -WorkingDirectory $dir.FullName -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
+            Get-Content $out
+            if ($p.ExitCode -ne 0) { Get-Content $err -Tail 18; throw "Launch failed ($n)" }
+            if (!(Test-Path $ready)) { throw 'Missing AI verification' }
+            if ($n -eq 1) { $stamp=(Get-Item $ready).LastWriteTimeUtc }
+            if ((Get-Item $ready).LastWriteTimeUtc -ne $stamp) { throw 'Unnecessary reinstall' }
+          }
+      - name: Import a synthetic SKP and render through the browser API
+        shell: pwsh
+        run: |
+          $test = (Resolve-Path tests/smoke.py).Path
+          Set-Location "$env:LOCALAPPDATA/FORM/Studio-0.4.2/FORM"
+          $env:FORM_BLENDER="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\blender.exe"
           $py="$env:LOCALAPPDATA\FORM\blender-5.2.6-windows-x64\5.2\python\bin\python.exe"
-          & $py -EsB ../../tests/ai_smoke.py --photo-ai
-          if ($LASTEXITCODE) { throw 'Photo AI render failed' }
-          & $py -EsB ../../tests/ai_smoke.py
-          if ($LASTEXITCODE) { throw 'AI render failed' }
+          $env:FORM_TEST_PHOTO='1'
+          & $py -EsB -X utf8 -c "import sys,runpy;sys.path.insert(0,'vendor');p=sys.argv[1];sys.argv=[p,sys.executable,'-EsB','-X','utf8','start.py'];runpy.run_path(p,run_name='__main__')" $test
+          if ($LASTEXITCODE) { throw 'Photo render failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FORM-Setup
+          path: FORM-Setup.exe
+          if-no-files-found: error
+          retention-days: 5

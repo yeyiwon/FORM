@@ -53,3 +53,6 @@
 !/surfaces/diff.jpg
 !/surfaces/nor_gl.jpg
 !/surfaces/rough.jpg
+!/windows/
+!/windows/Setup.cs
+!/windows/build.ps1

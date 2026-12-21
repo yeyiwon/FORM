@@ -1,6 +1,12 @@
+## Windows에서 바로 시작
+
+[FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.
+
+아래는 터미널을 직접 사용하고 싶은 경우에만 필요합니다.
+
 ## 고해상도 로컬 생성형 AI · CLI
 
-Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.1/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
+Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.2/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
 
 ```powershell
 .\Install-AI.cmd
@@ -19,11 +25,11 @@ Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0
 - 긴 변 3840 또는 7680으로 종횡비를 유지하며 최대 4천만 픽셀까지 지원합니다. 정사각형 8K는 한도 초과입니다. --size를 생략하면 카메라 해상도를 씁니다.
 - before.png는 물리 렌더, render.png는 최종 합성, tiles.json과 report.json은 추론 설정 및 검출 영역의 변경 픽셀 수입니다. camera.json에는 재사용할 카메라가 들어 있습니다.
 - 바닥이나 타일 이름이 있는 재질은 AI가 새 줄눈을 만드는 것을 줄이기 위해 부드러운 조명 변화만 반영합니다.
-- --photo-ai는 CLI 전용입니다. --ai 및 --protect와 함께 쓸 수 없습니다. Mac은 기존 모델 설치 후 ./form.command를 사용합니다. SketchUp 버튼과 뷰어는 기존 방식으로 동작합니다.
+- --photo-ai는 4K·8K 로컬 AI와 같은 처리 경로입니다. --ai 및 --protect와 함께 쓸 수 없습니다. Mac은 기존 모델 설치 후 ./form.command를 사용합니다. SketchUp 버튼은 기존 방식으로 동작합니다.
 - Cycles는 출력 해상도로 계산합니다. SDXL은 긴 변 최대 2160의 작업 영상에서 최대 네 영역을 겹쳐 생성합니다. 원본에 생성된 조명과 표면 차이를 적용하며, 영상 재질과 깊이 경계, 강한 윤곽을 보호합니다. 모든 이미지 텍스처를 보수적으로 가리므로 일부 목재·벽면도 그대로 남습니다. 기하 문자, 투명 재질과 작은 글자의 완전 보존은 보장되지 않습니다. 저장된 전후 이미지를 꼭 확인하세요.
 - 임의의 SKP에 적용하는 범용 설정입니다. 검증 도서관만의 개별 판재·잎 좌표와 사유 배경은 포함하지 않습니다. 목재 지도는 [Poly Haven Wood Table 001](https://polyhaven.com/a/wood_table_001)의 [CC0](https://polyhaven.com/license) 자료입니다.
 
-# FORM Studio CLI 0.4.1 alpha
+# FORM Studio CLI 0.4.2 alpha
 
 **기본 Cycles 설치** Windows x64는 form.cmd를 열고 Y를 누르면 공식 Blender 5.2.6 ZIP(약 406 MB)을 내려받아 SHA-256을 확인하고 사용자 폴더에 풉니다. 시스템 설치나 관리자 권한은 필요 없습니다. Mac은 무료 Blender 5.2를 먼저 설치하세요. [Blender 다운로드](https://www.blender.org/download/). Windows x64 또는 Apple Silicon에 맞는 ZIP 전체를 풀고 vendor 폴더를 유지하세요. Python, Node, API 키를 따로 설치할 필요가 없습니다. 별도로 설치한 Blender를 사용한다면 FORM_BLENDER 환경 변수를 해당 실행 파일의 절대 경로로 지정하세요. Windows는 기본 설치 폴더, Mac은 응용 프로그램의 Blender.app을 찾습니다. macOS에서 보안 경고가 나오면 우회하지 마세요.
 
@@ -53,11 +59,11 @@ room.skp 부분을 실제 파일 경로로 바꾸세요. 처음 실행하면 주
 
 고급 검증 옵션 --protect 기준.png 마스크.raw는 동일 모델의 같은 구도와 크기에서만 --camera와 함께 사용하세요. 마스크는 행 우선 8비트 1채널이며 0보다 큰 곳을 기준 RGB로 복원합니다. 자동 인식한 영역과의 교집합/합집합이 90% 미만이면 중단합니다. 유사 구도를 자동으로 완전히 구별할 수 없으므로 기준 파일의 출처를 확인하세요. 기본 모드에서는 별도 기준 이미지가 필요 없습니다.
 
-이 버전은 Cycles 물리 렌더와 OpenImageDenoise를 사용합니다. 생성형 AI는 선택 사항입니다. 유료 API 호출과 모델 자동 다운로드는 없습니다. 고급 재질·배광은 원본 SKP에 있는 정보에 따라 달라집니다. 배포용 서명과 Windows 실기기 검증은 아직 진행 전입니다.
+이 버전은 Cycles 물리 렌더와 OpenImageDenoise를 사용합니다. 생성형 AI는 선택 사항입니다. 유료 API 호출이 없습니다. Windows EXE는 첫 실행 시 로컬 모델을 받습니다. 고급 재질·배광은 원본 SKP에 있는 정보에 따라 달라집니다. 배포용 서명과 Windows 실기기 검증은 아직 진행 전입니다.
 
 ## SketchUp 안에서 실행
 
-Windows 로컬 AI를 쓰려면 먼저 ZIP을 풀고 Install-AI.cmd를 실행해 READY를 확인하세요. 데스크톱 SketchUp에서 운영체제에 맞는 RBZ를 압축 해제 없이 확장 관리자 → 확장 설치로 선택합니다. RBZ는 ZIP 안에도 있습니다. 서명 전 테스트 빌드이므로 보안 정책이 차단할 경우 설정을 낮추지 말고 독립 ZIP을 사용하세요. SketchUp 웹 버전에서는 독립 ZIP을 사용하세요.
+Windows EXE에서 로컬 AI 준비가 끝났다면 별도 설치는 필요 없습니다. ZIP만 사용할 경우 Install-AI.cmd를 실행해 READY를 확인하세요. 데스크톱 SketchUp에서 운영체제에 맞는 RBZ를 압축 해제 없이 확장 관리자 → 확장 설치로 선택합니다. RBZ는 ZIP 안에도 있습니다. 서명 전 테스트 빌드이므로 보안 정책이 차단할 경우 설정을 낮추지 말고 독립 ZIP을 사용하세요. SketchUp 웹 버전에서는 독립 ZIP을 사용하세요.
 
 1. Blender 5.2가 준비되면 SketchUp에서 모델을 열어 일반 원근 투시로 구도를 잡습니다. 2점 투시와 평행 투영, 화면 비율과 다른 고정 종횡비는 지원하지 않습니다.
 2. 도구 모음의 카메라 버튼을 누르면 현재 구도로 AI 렌더가 시작됩니다. 직접 설정하려면 확장 프로그램 → FORM Studio에서 현재 뷰를 확인하고 조명과 품질을 고릅니다. 렌더 시작 시 그 시점의 카메라와 임시 SKP 복사본을 사용합니다. 단면, 태그 가시성, 스타일 등은 변환 결과와 다를 수 있습니다.

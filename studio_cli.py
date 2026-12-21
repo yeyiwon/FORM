@@ -165,7 +165,14 @@ def render_browser(glb, camera):
 
         ai = camera.pop("ai", False)
         prompt = camera.pop("prompt", "")
-        png, report = run(job, camera)
+        photo = camera.pop("photoAI", False) is True
+        if photo:
+            if ai is not True:
+                raise ValueError("Photo mode requires local AI")
+            ai_runtime()
+        png, report = run(job, camera, photo_ai=photo)
+        if photo:
+            return photo_finish(job, png, report, prompt)
         if ai is True:
             return polish(
                 job,

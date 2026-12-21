@@ -47,7 +47,7 @@ def run():
 
             def request(method, body=None, extra=None, path=url.path):
                 with closing(
-                    http.client.HTTPConnection(url.hostname, url.port, timeout=90)
+                    http.client.HTTPConnection(url.hostname, url.port, timeout=1800 if os.getenv("FORM_TEST_PHOTO") else 90)
                 ) as conn:
                     conn.request(method, path, body, {**headers, **(extra or {})})
                     response = conn.getresponse()
@@ -76,6 +76,8 @@ def run():
                 lamps=1,
                 fov=56,
             )
+            if os.getenv("FORM_TEST_PHOTO"):
+                args.update(photoAI=True, ai=True, engine="cycles")
             frame = json.dumps(args)
             assert request("POST", frame, {"X-Frame": "stale"})[0] == 409
             status, _, png = request("POST", frame, {"X-Frame": scene})
@@ -85,11 +87,11 @@ def run():
                 im.size == (192, 128)
                 and sum(bool(v) for v in im.convert("L").histogram()) > 5
             )
+            if os.getenv("FORM_TEST_PHOTO"):
+                print("PASS browser SKP to local Photo AI to PNG", flush=True)
             assert request("POST", data)[1] != scene
             assert request("POST", frame, {"X-Frame": scene})[0] == 409
-            print(
-                "PASS SKP conversion, CPU rendering, session isolation and invalid input"
-            )
+            print("PASS SKP conversion, rendering, session isolation and invalid input")
         finally:
             if server.poll() is None:
                 server.stdin.write(b"q\n")
