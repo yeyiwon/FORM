@@ -133,7 +133,7 @@ def run(job, camera, reference=None):
         "--",
         str(job),
     ]
-    subprocess.run(command, check=True, timeout=1800)
+    subprocess.run(command, stdin=subprocess.DEVNULL, check=True, timeout=1800)
     return finish(job, reference)
 
 
@@ -278,6 +278,7 @@ def polish(job, png, report, opts):
                 str(job / "style.txt"),
             ],
             env=env,
+            stdin=subprocess.DEVNULL,
             check=True,
             timeout=1800,
         )

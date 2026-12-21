@@ -30,6 +30,7 @@ def convert(src, dest):
         command + ["--convert", str(src), str(dest)],
         check=True,
         timeout=600,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -115,6 +116,8 @@ class Handler(BaseHTTPRequestHandler):
                             return
                         f.write(b)
                         n -= len(b)
+                if src.stat().st_size < 32:
+                    return self.send_error(422)
                 try:
                     convert(src, dest)
                 except subprocess.SubprocessError:

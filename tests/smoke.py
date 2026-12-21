@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -38,6 +39,9 @@ def run():
                     if line.startswith(b"http://")
                 )
             )
+            # Drain Blender output while the parent waits for HTTP responses.
+            reader = threading.Thread(target=server.stdout.read, daemon=True)
+            reader.start()
             assert url.hostname == "127.0.0.1"
             headers = {"X-Local": "1", "Origin": "http://" + url.netloc}
 
@@ -57,8 +61,10 @@ def run():
             assert b"<!doctype html>" in request("GET")[2]
             assert request("POST", data, {"Origin": "null"})[0] == 403
             assert request("POST", b"invalid")[0] == 422
+            print("PASS invalid input", flush=True)
             code, scene, glb = request("POST", data)
             assert code == 200 and glb.startswith(b"glTF") and scene, code
+            print("PASS SKP import", flush=True)
             args = dict(
                 width=192,
                 height=128,
@@ -86,7 +92,9 @@ def run():
             )
         finally:
             if server.poll() is None:
-                server.communicate(b"q\n", timeout=15)
+                server.stdin.write(b"q\n")
+                server.stdin.close()
+                server.wait(timeout=15)
 
 
 if __name__ == "__main__":
