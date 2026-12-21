@@ -87,7 +87,13 @@ def generate(src, dst, style):
         local_files_only=True,
         use_safetensors=True,
         variant="fp16",
-        torch_dtype=torch.float32 if device != "cuda" else torch.float16,
+        torch_dtype=(
+            torch.bfloat16
+            if os.name == "nt" and device == "cpu"
+            else torch.float32
+            if device != "cuda"
+            else torch.float16
+        ),
     )
     net = ControlNetModel.from_pretrained(str(HOME / "edge"), **opts)
     pipe = StableDiffusionXLControlNetImg2ImgPipeline.from_pretrained(

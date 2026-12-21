@@ -1,0 +1,20 @@
+name: Windows offline AI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify available disk and RAM
+        run: |
+          Get-PSDrive C
+          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
+      - name: Install Blender, Python, SDXL and run offline inference
+        shell: cmd
+        run: call Install-AI.cmd --accept

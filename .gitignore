@@ -41,3 +41,7 @@
 !/setup_ai.py
 !/.github/workflows/windows-check.yml
 !/.github/windows.sha256
+!/ai-files.json
+!/ai_check.py
+!/Install-AI.cmd
+!/.github/workflows/windows-ai.yml
