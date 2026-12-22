@@ -5,7 +5,7 @@ npm run build
 zip=$1
 out=$2
 [[ ! -e "$out" ]] || { echo "Choose a new output directory." >&2; exit 1; }
-[[ "$(shasum -a 256 "$zip" | cut -d ' ' -f 1)" == 8c0c4ef5b55f9fb25ff56c20e6c1d050128d787f17d7673c0712d37d8c3535e0 ]] || { echo "Expected FORM 0.4.3 macOS arm64 ZIP" >&2; exit 1; }
+[[ "$(shasum -a 256 "$zip" | cut -d ' ' -f 1)" == 30192d692c95eb400c7c51d470151870d89b3beab979c8c601466bd61bbe0180 ]] || { echo "Expected FORM 0.4.6 macOS arm64 ZIP" >&2; exit 1; }
 app="$out/FORM.app"
 res="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$res" "$out/FORM.iconset"
