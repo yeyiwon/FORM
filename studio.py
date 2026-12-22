@@ -295,6 +295,12 @@ def detail(nodes, link, inp, kind, base):
         link(source, node.inputs[0])
         return node.outputs[0]
 
+    # Average and peak of each albedo pattern below (wood: measured on diff.jpg).
+    mean, peak = {
+        "wood": (0.85, 1.06),
+        "ceiling": (0.735, 0.92),
+        "tile": (0.645, 0.72),
+    }.get(kind, (0.70, 0.76))
     if wood:
         a = remap(grain, 0.04, 0.31, 0.75, 1.06)
         gloss = remap(rough, 0.05, 0.95, 0.37, 0.57)
@@ -309,7 +315,10 @@ def detail(nodes, link, inp, kind, base):
         gloss = remap(rough, 0.15, 0.85, 0.29, 0.42)
     mult = nodes.new("ShaderNodeVectorMath")
     mult.operation = "SCALE"
-    mult.inputs[0].default_value = base[:3]
+    # Keep the average SKP reflectance. Every bounce repeats a loss here, but no
+    # point of the pattern may reflect more than 95% of the light.
+    gain = min(1 / mean, 0.95 / (peak * max(*base[:3], 1e-3)))
+    mult.inputs[0].default_value = [x * gain for x in base[:3]]
     link(a, mult.inputs["Scale"])
     link(mult.outputs[0], inp["Base Color"])
     link(gloss, inp["Roughness"])
