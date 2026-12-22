@@ -91,6 +91,47 @@ add(bpy.data.objects.new("Sun", sun)).rotation_euler = (
     Vector((1, 0.13, -0.09)).to_track_quat("-Z", "Y").to_euler()
 )
 
+SKY_HORIZON = (0.80, 0.96, 1.13, 1)
+SKY_ZENITH = (0.10, 0.26, 0.48, 1)
+# Hold the view through the glass below white, as a photographer would. Only the
+# directly visible sky is dimmed; the light it casts and reflects is not.
+SKY_SEEN = 0.3
+
+
+def window_sky():
+    """Clear-sky gradient whose light on the room equals the flat sky it replaces."""
+    nodes, link = world.node_tree.nodes, world.node_tree.links.new
+
+    def node_math(op, a, b):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = op
+        for socket, value in zip(node.inputs, (a, b)):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                link(value, socket)
+        return node.outputs[0]
+
+    xyz = nodes.new("ShaderNodeSeparateXYZ")
+    link(nodes.new("ShaderNodeTexCoord").outputs["Generated"], xyz.inputs[0])
+    # ISO 15469 clear-sky gradation. Below the horizon stays plain haze: the
+    # SKP has no scenery there and none is invented.
+    height = node_math("MAXIMUM", xyz.outputs["Z"], 0.001)
+    zenith = node_math("EXPONENT", node_math("DIVIDE", -0.32, height), 0)
+    mix = nodes.new("ShaderNodeMixRGB")
+    link(zenith, mix.inputs[0])
+    # Together these keep the flat sky's irradiance and colour on a window.
+    mix.inputs[1].default_value = SKY_HORIZON
+    mix.inputs[2].default_value = SKY_ZENITH
+    link(mix.outputs[0], bg.inputs[0])
+    camera_ray = nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    power = bg.inputs[1].default_value
+    link(
+        node_math("ADD", node_math("MULTIPLY", camera_ray, power * (SKY_SEEN - 1)), power),
+        bg.inputs[1],
+    )
+
+
 if photo:
     # Light enters through the glazed wall. Keep the source emissive mesh intact.
     # Diffuse the direct beam at the glazing without changing camera EV.
@@ -105,6 +146,8 @@ if photo:
     bg.inputs[0].default_value = (0.66, 0.82, 1, 1)
     bg.inputs[1].default_value = (5.2 if interior else 6.1) * cam["day"]
     scene.view_settings.exposure -= 0.25 if interior else 0.12
+    if interior:
+        window_sky()
 tri = np.memmap(job / "tri2", dtype="<f4", mode="r").reshape(-1, 16)
 
 
@@ -254,7 +297,7 @@ def classify(name):
     return "base"
 
 
-def detail(nodes, link, inp, kind, base):
+def detail(nodes, link, inp, kind, base, polished=False):
     # Use metre-scaled, box-projected maps. Preserve the SKP finish colour.
     wood = kind == "wood"
     coord = nodes.new("ShaderNodeTexCoord")
@@ -309,7 +352,7 @@ def detail(nodes, link, inp, kind, base):
         gloss = remap(rough, 0.2, 0.8, 0.58, 0.93)
     elif kind == "tile":
         a = remap(grain, 0.24, 0.76, 0.57, 0.72)
-        gloss = remap(rough, 0.2, 0.8, 0.28, 0.48)
+        gloss = remap(rough, 0.2, 0.8, *((0.07, 0.16) if polished else (0.28, 0.48)))
     else:
         a = remap(grain, 0.25, 0.75, 0.64, 0.76)
         gloss = remap(rough, 0.15, 0.85, 0.29, 0.42)
@@ -426,7 +469,13 @@ for i, m in enumerate(materials):
     elif kind == "metal":
         inp["Metallic"].default_value = 1.0 if photo else 0.83
     elif photo and kind in ("wood", "tile", "ceiling", "lacquer") and not m["image"]:
-        detail(nodes, link, inp, kind, base)
+        # The SKP stores no gloss. Assume polished porcelain indoors, not for grout.
+        polished = (
+            interior
+            and re.search("tile|타일", m["name"], re.I)
+            and not re.search("grout|줄눈", m["name"], re.I)
+        )
+        detail(nodes, link, inp, kind, base, polished)
     elif kind in ("wood", "tile", "ceiling") and not m["image"]:
         coords = nodes.new("ShaderNodeTexCoord")
         mapping = nodes.new("ShaderNodeVectorMath")
@@ -498,6 +547,9 @@ def reference_passes():
         scene.cycles.filter_width = 0.04
         scene.render.image_settings.color_depth = "16"
         scene.view_settings.view_transform = "Raw"
+        for socket in bg.inputs[:2]:
+            for wire in socket.links:
+                world.node_tree.links.remove(wire)
         bg.inputs[0].default_value = (0, 0, 0, 1)
         bg.inputs[1].default_value = 1
         world.node_tree.links.new(

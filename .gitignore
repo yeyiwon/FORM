@@ -76,3 +76,4 @@
 !/tests/phase1_*.cjs
 
 !/tests/reflectance.py
+!/tests/window_sky.py
