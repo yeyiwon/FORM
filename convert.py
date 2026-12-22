@@ -1,6 +1,11 @@
+import gc
 import re
 import sys
 from pathlib import Path
+
+# Parsing builds millions of live objects; cycle collection only rescans them.
+# This process converts one file and exits.
+gc.disable()
 
 vendor = Path(__file__).resolve().parent / "vendor"
 if vendor.is_dir():

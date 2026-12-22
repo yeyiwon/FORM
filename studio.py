@@ -297,6 +297,11 @@ def classify(name):
     return "base"
 
 
+# The SKP stores no gloss. Assume polished porcelain for indoor tile, not grout.
+# For matt tile set this to (0.28, 0.48).
+POLISHED_TILE = (0.07, 0.16)
+
+
 def detail(nodes, link, inp, kind, base, polished=False):
     # Use metre-scaled, box-projected maps. Preserve the SKP finish colour.
     wood = kind == "wood"
@@ -352,7 +357,7 @@ def detail(nodes, link, inp, kind, base, polished=False):
         gloss = remap(rough, 0.2, 0.8, 0.58, 0.93)
     elif kind == "tile":
         a = remap(grain, 0.24, 0.76, 0.57, 0.72)
-        gloss = remap(rough, 0.2, 0.8, *((0.07, 0.16) if polished else (0.28, 0.48)))
+        gloss = remap(rough, 0.2, 0.8, *(POLISHED_TILE if polished else (0.28, 0.48)))
     else:
         a = remap(grain, 0.25, 0.75, 0.64, 0.76)
         gloss = remap(rough, 0.15, 0.85, 0.29, 0.42)
@@ -469,7 +474,6 @@ for i, m in enumerate(materials):
     elif kind == "metal":
         inp["Metallic"].default_value = 1.0 if photo else 0.83
     elif photo and kind in ("wood", "tile", "ceiling", "lacquer") and not m["image"]:
-        # The SKP stores no gloss. Assume polished porcelain indoors, not for grout.
         polished = (
             interior
             and re.search("tile|타일", m["name"], re.I)
