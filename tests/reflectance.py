@@ -69,4 +69,11 @@ if __name__ == "__main__":
             assert 40 < levels["plain"] < 215, "Test exposure is clipped"
             for name in FINISHES[1:]:
                 assert abs(levels[name] - levels["plain"]) <= 8, (name, levels)
+        # A white in the SKP must not render darker than a light grey.
+        plain = []
+        for grey in (225, 245):
+            folder = Path(d) / str(grey)
+            folder.mkdir()
+            plain.append(test(folder, grey)["plain"])
+        assert plain[0] < plain[1] < 245, ("White is darker than grey", plain)
     print("PASS surface detail keeps the source reflectance")

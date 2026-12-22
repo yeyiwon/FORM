@@ -345,10 +345,10 @@ for i, m in enumerate(materials):
     shader = nodes.get("Principled BSDF")
     inp = shader.inputs
     base = m["color"]
-    # Limit the diffuse energy of bright untextured white finishes. Keep
+    # Cap SKP whites at 85%, an ordinary bright white paint (LRV 85). Keep
     # source chromaticity and never treat a colour name as a gloss coating.
     if photo and kind == "base" and not m["image"] and min(base[:3]) > 0.8:
-        scale = 0.68 / max(base[:3])
+        scale = min(1, 0.85 / max(base[:3]))
         base = [x * scale for x in base[:3]] + [base[3]]
     inp["Base Color"].default_value = (*base[:3], 1)
     inp["Roughness"].default_value = {
