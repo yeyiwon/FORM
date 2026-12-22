@@ -71,3 +71,6 @@
 
 !/tests/test_preservation.py
 !/tests/audit_photo.py
+
+!/tests/phase1_*.py
+!/tests/phase1_*.cjs
