@@ -1,4 +1,4 @@
-# FORM Studio · 0.4.5 alpha
+# FORM Studio · 0.4.6 alpha
 
 **[Windows 10·11 x64용 FORM-Setup.exe 다운로드](https://github.com/yeyiwon/FORM/releases/latest/download/FORM-Setup.exe)**　·　[Apple Silicon Mac 시험판 안내](#mac-start)　·　[릴리스와 SHA-256](https://github.com/yeyiwon/FORM/releases/latest)
 
@@ -11,6 +11,15 @@ Windows에서는 EXE를, Mac에서는 ZIP을 풀고 FORM.app을 더블클릭하�
 ### 메모리가 16GB라면
 
 설정할 필요 없이 4K 로컬 AI로 시작합니다. 메모리에 맞춰 한 번에 처리할 영역을 최대 832 × 832픽셀로 나눕니다. 4K 출력 크기와 샘플 수는 유지합니다. Windows에서는 사용 가능한 CUDA가 있으면 NVIDIA GPU를 사용하고, 그 외에는 AI를 CPU에서 실행합니다. 8 GiB 미만의 NVIDIA GPU에서는 모델을 부분별로 옮깁니다. CPU만 쓰면 시간이 많이 걸릴 수 있습니다. 다른 대형 프로그램을 닫고 4K부터 사용하세요. 16GB에서 대형 SKP와 8K의 실행은 보장하지 않습니다.
+
+### 0.4.6에서 바뀐 동작
+
+- 실내 사진의 창밖이 흰 단색 대신 옅은 하늘색으로 보입니다. 맑은 하늘의 밝기 분포를 쓰고, 유리로 직접 보이는 하늘만 어둡게 조정합니다. 창으로 들어오는 빛의 양은 유지합니다. 원본에 없는 풍경은 만들지 않습니다.
+- 실내의 이름에 ‘타일’ 또는 ‘tile’이 들어간 무늬 없는 재질을 광택 타일로 표현합니다. SKP에는 광택 정보가 없어 가정한 값입니다. 줄눈은 제외합니다. 무광 타일이면 studio.py의 `POLISHED_TILE`을 `(0.28, 0.48)`로 바꾸세요.
+- 천장·타일·목재에 표면 질감을 더할 때 SKP에 저장된 색보다 어두워지던 문제와, 흰색 재질이 밝은 회색보다 어둡게 나오던 문제를 고쳤습니다.
+- 실내 직사각형 발광 패널은 비스듬히 볼수록 어두워집니다. 실제 등기구의 배광을 측정한 값은 아닙니다.
+- 사진 모드의 AI는 배치와 재질별 밝기 차이만 반영합니다. 글자, 표지, 유리, 윤곽은 바꿀 수 없게 잠그고 저장 전에 검사합니다.
+- SKP를 읽는 시간이 줄었습니다. Apple M5 Pro에서 217만 삼각형 모델 하나를 두 번씩 재서 약 20초에서 10초로 줄었습니다.
 
 ### 0.4.5에서 바뀐 동작
 
@@ -77,7 +86,7 @@ CLI ZIP에 운영체제별 확장이 들어 있습니다. 이미 엔진이 준�
 
 ## 개발 및 패키징
 
-Apple Silicon용 앱은 Xcode가 설치된 Mac에서 기존 0.4.3 Mac CLI ZIP의 체크섬을 대조한 뒤 조립합니다. 저장소 루트에서 `bash macos/build.sh /path/to/FORM-macOS-arm64.zip /path/to/new-output`을 실행합니다. 출력 디렉터리는 새 경로를 지정하세요. 이 과정의 로컬 서명은 Apple Developer ID 배포 서명과 공증을 대체하지 않습니다.
+Apple Silicon용 앱은 Xcode가 설치된 Mac에서 같은 버전 Mac CLI ZIP의 체크섬을 대조한 뒤 조립합니다. 저장소 루트에서 `bash macos/build.sh /path/to/FORM-macOS-arm64.zip /path/to/new-output`을 실행합니다. 출력 디렉터리는 새 경로를 지정하세요. 이 과정의 로컬 서명은 Apple Developer ID 배포 서명과 공증을 대체하지 않습니다.
 
 [SketchUp 확장 및 Studio CLI 사용법](CLI.md) · Windows x64 및 Apple Silicon용 RBZ와 ZIP은 Blender 5.2에 포함된 Python 3.13과 NumPy를 사용합니다. Blender는 별도 설치합니다. 기본 ZIP에 유료 API나 모델을 넣지 않습니다.
 

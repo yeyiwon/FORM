@@ -1,6 +1,6 @@
-## 0.4.6 개발본 · 원본 보존 검사
+## 0.4.6 원본 보존 검사
 
-아래 GitHub 다운로드 링크는 0.4.5용입니다. 이 절은 0.4.6 개발본에 적용됩니다. 기존 모델과 같은 시점에서 비교하려면 이전 결과의 camera.json을 지정하세요. 자동 구도는 사용자 시점을 복원하지 못합니다.
+기존 모델과 같은 시점에서 비교하려면 이전 결과의 camera.json을 지정하세요. 자동 구도는 사용자 시점을 복원하지 못합니다.
 
 - Photo AI는 출력 해상도로 Cycles를 렌더하고 카메라와 실제 투영을 대조합니다. **observed**는 원본 장면과 렌더에서 읽거나 계산한 값입니다. 소실점은 가로·세로·깊이 축을 투영한 동차 좌표입니다. 마지막 성분이 0이면 무한원입니다. **inferred**는 모델의 계층과 재질 이름에 근거한 분류 및 조명 가정입니다. 깊이 차와 법선으로 찾은 가림·접촉 후보는 실제 접촉을 증명하지 않습니다.
 - CLI에서 surface.png는 16비트 RGB입니다. 빨강은 재질 번호, 초록은 시점 기준 깊이(mm), 파랑은 배치 번호입니다. 번호는 1부터 시작하고 0은 배경입니다. 깊이와 배치가 65535에 도달하면 해당 영역을 잠급니다. normal.png는 기하 법선을 0~65535에 대응시킵니다. instances.json은 계층과 배치를, materials.json은 재질을 기록합니다. 유리 앞면까지 측정하고 별도로 유리 뒤 인쇄 영역도 검사합니다.
@@ -20,13 +20,13 @@ Windows의 FORM 폴더에서 실행하는 예입니다. Mac에서는 실행 파�
 
 ## Windows에서 바로 시작
 
-[FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.5/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.
+[FORM-Setup.exe](https://github.com/yeyiwon/FORM/releases/download/v0.4.6/FORM-Setup.exe)를 실행하면 현재 사용자에게 Blender와 로컬 AI가 설치되고 기본 브라우저에서 FORM이 열립니다. 실행은 모델 다운로드를 포함하므로 먼저 [SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)과 [ControlNet](https://huggingface.co/diffusers/controlnet-canny-sdxl-1.0-small)의 사용 조건을 확인하세요. 최초 약 7.3 GB의 모델과 별도 실행 환경을 받습니다. 설치 창을 열어 둔 상태에서 내 모델 선택 → 시점 고정 → 4K 또는 8K 로컬 AI → 렌더 PNG + 프롬프트를 선택하세요. 다음에도 같은 EXE를 엽니다.
 
 아래는 터미널을 직접 사용하고 싶은 경우에만 필요합니다.
 
 ## 고해상도 로컬 생성형 AI · CLI
 
-Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.5/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
+Windows x64는 [전체 ZIP](https://github.com/yeyiwon/FORM/releases/download/v0.4.6/FORM-Windows-x64.zip)을 모두 풀고 FORM 폴더에서 PowerShell을 열어 실행합니다. Python 설치나 SketchUp 확장은 필요하지 않습니다.
 
 ```powershell
 .\Install-AI.cmd
