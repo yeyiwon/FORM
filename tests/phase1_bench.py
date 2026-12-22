@@ -1,4 +1,5 @@
 """Measure an isolated run using the real converter, Cycles and optionally Photo AI."""
+
 import argparse
 import hashlib
 import json
@@ -42,12 +43,22 @@ def main():
         metrics[key] = round(t - last, 3)
         metrics["wall_s"] = round(t - start, 3)
         last = t
-        print("MEASURE",key,metrics[key],flush=True)
+        print("MEASURE", key, metrics[key], flush=True)
 
     with gpu_slot():
         scene = dst / "source.glb"
-        subprocess.run([sys.executable, "-B", ROOT / "start.py", "--convert",
-                        args.skp.resolve(), scene], check=True, timeout=600)
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                ROOT / "start.py",
+                "--convert",
+                args.skp.resolve(),
+                scene,
+            ],
+            check=True,
+            timeout=600,
+        )
         mark("convert_s")
         bake(scene, dst, studio=True)
         mark("bake_s")
@@ -56,28 +67,30 @@ def main():
             old = args.baseline
             if cam != json.loads((old / "camera.json").read_text()):
                 raise ValueError("Mismatched camera")
-            for key in ("tri2","ceiling.tri","materials.json","instances.json"):
-                if digest(old/key)!=digest(dst/key):
+            for key in ("tri2", "ceiling.tri", "materials.json", "instances.json"):
+                if digest(old / key) != digest(dst / key):
                     raise ValueError(f"Scene changed: {key}")
-            if (old/"ink.png").is_file():
+            if (old / "ink.png").is_file():
                 mask = dst / "coverage.raw"
                 with Image.open(old / "ink.png") as im:
                     mask.write_bytes(im.getchannel("A").tobytes())
-                ref = old/"final.png", mask
+                ref = old / "final.png", mask
             mark("registration_s")
         data, report = run(dst, cam, reference=ref, photo_ai=True)
         mark("cycles_and_passes_s")
         if args.ai:
-            data = photo_finish(dst,data,report,"")
+            data = photo_finish(dst, data, report, "")
             mark("photo_s")
-        (dst/"final.png").write_bytes(data)
-        (dst/"summary.json").write_text(json.dumps(report,indent=2))
+        (dst / "final.png").write_bytes(data)
+        (dst / "summary.json").write_text(json.dumps(report, indent=2))
         if metrics["source"] != digest(args.skp):
             raise ValueError("Input modified")
-        metrics["device"]=report["device"]
-        metrics["output"]=digest(dst/"final.png")
-        metrics["job_bytes"]=sum(f.stat().st_size for f in dst.iterdir() if f.is_file())
-        (dst/"metrics.json").write_text(json.dumps(metrics,indent=2))
+        metrics["device"] = report["device"]
+        metrics["output"] = digest(dst / "final.png")
+        metrics["job_bytes"] = sum(
+            f.stat().st_size for f in dst.iterdir() if f.is_file()
+        )
+        (dst / "metrics.json").write_text(json.dumps(metrics, indent=2))
         print(metrics)
 
 

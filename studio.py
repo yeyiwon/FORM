@@ -174,7 +174,43 @@ if photo:
     del object_ids
 uv = tri[:, 9:15].copy().reshape(-1, 2)
 uv[:, 1] = 1 - uv[:, 1]
+# A clear cover over a diffuse emitter is a hypothesis, not measured IES.
+# The index is used only for already identified, untextured interior panels.
+PANEL_IOR_ESTIMATE = 1.49
+
+
+def panel_transmission(nodes, link):
+    """Two uncoated interfaces, incoherent internal reflections, no absorption."""
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    dot = nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    link(geometry.outputs["True Normal"], dot.inputs[0])
+    link(geometry.outputs["Incoming"], dot.inputs[1])
+
+    def math_node(op, a, b=0.0):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = op
+        for socket, value in zip(node.inputs, (a, b)):
+            if isinstance(value, float):
+                socket.default_value = value
+            else:
+                link(value, socket)
+        return node.outputs[0]
+
+    # Handle both winding orders and clamp roundoff before Schlick's power.
+    cosine = math_node("MINIMUM", math_node("ABSOLUTE", dot.outputs["Value"]), 1.0)
+    f0 = ((PANEL_IOR_ESTIMATE - 1) / (PANEL_IOR_ESTIMATE + 1)) ** 2
+    tail = math_node("POWER", math_node("SUBTRACT", 1.0, cosine), 5.0)
+    reflectance = math_node("ADD", f0, math_node("MULTIPLY", 1.0 - f0, tail))
+    return math_node(
+        "DIVIDE",
+        math_node("SUBTRACT", 1.0, reflectance),
+        math_node("ADD", 1.0, reflectance),
+    )
+
+
 panels = set()
+filtered_panels = set()
 if photo:
     # Only untextured rectangular emitters, never painted graphics.
     for i, mat in enumerate(materials):
@@ -372,7 +408,11 @@ for i, m in enumerate(materials):
             ):
                 ramp.inputs[j].default_value = val
             link(border, ramp.inputs[0])
-            link(ramp.outputs[0], inp["Emission Strength"])
+            power = ramp.outputs[0]
+            if interior:
+                power = node_math("MULTIPLY", power, panel_transmission(nodes, link))
+                filtered_panels.add(i)
+            link(power, inp["Emission Strength"])
             inp["Base Color"].default_value = (0.72, 0.71, 0.68, 1)
     elif kind == "metal":
         inp["Metallic"].default_value = 1.0 if photo else 0.83
@@ -521,6 +561,12 @@ else:
                 interior_ceiling=interior,
                 calibration=calibration,
                 panels=sorted(panels),
+                panel_optics=dict(
+                    material_slots=[j + 1 for j in sorted(filtered_panels)],
+                    model="schlick_plate_v1" if filtered_panels else None,
+                    estimated_ior=PANEL_IOR_ESTIMATE if filtered_panels else None,
+                    measured_distribution=False,
+                ),
             ),
             indent=2,
         )

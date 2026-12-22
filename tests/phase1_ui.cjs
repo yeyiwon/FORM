@@ -80,6 +80,17 @@ const lines=require('node:readline').createInterface({input:server.stdout})
  save('viewport.png',Buffer.from((await page.evaluate(()=>probe.png())).split(',')[1],'base64'))
  await page.screenshot({path:path.join(out,'locked.png')})
  assert.deepEqual(errors,[])
+ if(process.argv.includes('--no-ai')){
+   await page.selectOption('#quality','1536,32,cycles')
+   await page.uncheck('#ai')
+   for (const file of ['no-ai','warm']){
+     const t=performance.now(), download=page.waitForEvent('download',{timeout:180000})
+     await page.click('#render')
+     await (await download).saveAs(path.join(out,file+'.zip'))
+     result[file+'_ms']=performance.now()-t
+     assert.deepEqual((await state()).pose,initial.pose)
+   }
+ }
  save('ui.json',JSON.stringify(result,null,2))
  console.log('PASS real SKP, FOV, movement, recall, locked drag, PNG',result.frames)
  }finally{if(browser)await browser.close();server.stdin.end('q\n')}
